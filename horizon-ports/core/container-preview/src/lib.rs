@@ -213,19 +213,51 @@ pub fn tooltip_size(columns: usize, rows: usize, padding: u32) -> (u32, u32) {
     (c.saturating_mul(SLOT_PX).saturating_add(2 * padding), r.saturating_mul(SLOT_PX).saturating_add(2 * padding))
 }
 
-/// Short count label as drawn on a slot: `1`–`999`, then `1.2k`, `12k`, `1.2M`.
+/// Short count label as drawn on a slot: `1`–`999`, then `1.2k`, `12k`, `1.2M` (cut, not
+/// rounded up: 9 999 is `9.9k`).
 pub fn count_label(count: u64) -> String {
-    match count {
-        0..=999 => count.to_string(),
-        1_000..=9_999 => format!("{:.1}k", count as f64 / 1_000.0),
-        10_000..=999_999 => format!("{}k", count / 1_000),
-        _ => format!("{:.1}M", count as f64 / 1_000_000.0),
-    }
+    let mut buf = [0u8; 8];
+    count_label_into(count, &mut buf).to_owned()
+}
+
+/// [`count_label`] written into `buf`, without allocating (for drawing every frame).
+pub fn count_label_into(count: u64, buf: &mut [u8; 8]) -> &str {
+    use std::io::Write;
+    let mut cursor = std::io::Cursor::new(&mut buf[..]);
+    let _ = match count {
+        0..=999 => write!(cursor, "{count}"),
+        1_000..=9_999 => write!(cursor, "{}.{}k", count / 1_000, count % 1_000 / 100),
+        10_000..=999_999 => write!(cursor, "{}k", count / 1_000),
+        // Clamped to fit the buffer: anything above shows as 9999.9M.
+        _ => {
+            let count = count.min(9_999_999_999);
+            write!(cursor, "{}.{}M", count / 1_000_000, count % 1_000_000 / 100_000)
+        }
+    };
+    let len = usize::try_from(cursor.position()).unwrap_or(0);
+    std::str::from_utf8(&buf[..len]).unwrap_or("")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn count_labels() {
+        let mut buf = [0u8; 8];
+        for (n, label) in [
+            (0u64, "0"),
+            (999, "999"),
+            (1_000, "1.0k"),
+            (1_234, "1.2k"),
+            (9_999, "9.9k"),
+            (12_345, "12k"),
+            (1_250_000, "1.2M"),
+            (u64::MAX, "9999.9M"),
+        ] {
+            assert_eq!(count_label_into(n, &mut buf), label, "{n}");
+        }
+    }
 
     fn st(slot: usize, item: &'static str, count: u32) -> Slotted<&'static str> {
         Slotted { slot, stack: Stack { item, count } }

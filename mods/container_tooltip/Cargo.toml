@@ -1,0 +1,8 @@
+[package]
+name = "mod-container_tooltip"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+hp-container-preview = { path = "src/core/container-preview", package = "hp-container-preview-container-tooltip" }

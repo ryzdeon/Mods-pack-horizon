@@ -1,0 +1,9 @@
+[package]
+name = "hp-container-preview-container-tooltip"
+version = "0.1.0"
+description = "Container contents layout for shulker box and chest tooltips"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+
