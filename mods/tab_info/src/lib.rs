@@ -10,17 +10,25 @@
 //! 20 TPS), the mod reads the world time after the game applied it and compares how many
 //! ticks passed with the real time that passed. No server mod is needed.
 //!
+//! The player-list key is followed through `key_mapping_pre` (whatever key it is bound to):
+//! the game's `mapping` query answers only for movement, attack and use.
+//!
 //! Limits: names are drawn as plain text (no team colours) and without player heads, because
 //! the plain drawing call takes text without styles.
 //! Client-side only.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
 use hp_tab_info::{footer, ping_color, TabView, TpsEstimator};
-use mod_api::{self, ClientHost, ClientPacketEvent, ClientTickPostEvent, Flow, GameMode, GuiLayerPreEvent, Hooks};
+use mod_api::{
+    self, ClientHost, ClientPacketEvent, ClientTickPostEvent, Flow, GameMode, GuiLayerPreEvent, Hooks,
+    KeyMappingPreEvent,
+};
 
 const TAB_LAYER: &str = "minecraft:tab_list";
+const PLAYER_LIST_KEY: &str = "key.playerlist";
 const MAX_COLUMNS: usize = 4;
 const MAX_ROWS: usize = 20;
 const ROW_H: f32 = 9.0;
@@ -34,6 +42,8 @@ struct State {
 struct Mod {
     started: Instant,
     state: Mutex<State>,
+    /// The player-list key is held.
+    list_key_held: AtomicBool,
 }
 
 impl Default for Mod {
@@ -41,6 +51,7 @@ impl Default for Mod {
         Mod {
             started: Instant::now(),
             state: Mutex::new(State { tps: TpsEstimator::default(), time_packet_pending: false }),
+            list_key_held: AtomicBool::new(false),
         }
     }
 }
@@ -57,6 +68,13 @@ fn opaque(rgb: u32) -> u32 {
 
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
+    fn key_mapping_pre(&self, _host: &mut dyn ClientHost, event: &mut KeyMappingPreEvent<'_>) -> Flow {
+        if event.mapping == PLAYER_LIST_KEY {
+            self.list_key_held.store(event.pressed, Ordering::Relaxed);
+        }
+        Flow::Continue
+    }
+
     fn client_packet(&self, _host: &mut dyn ClientHost, event: &mut ClientPacketEvent<'_>) {
         if event.packet.id.to_string() == "minecraft:set_time" {
             if let Ok(mut s) = self.state.lock() {
@@ -82,8 +100,13 @@ impl Hooks for Mod {
         if event.layer != TAB_LAYER {
             return Flow::Continue;
         }
-        let held = host.mapping("key.playerlist").ok().flatten().is_some_and(|m| m.down);
-        if !held {
+        // As vanilla: only while playing. A release made with a screen open or the window in the
+        // background is not reported, so the key counts as let go there.
+        if !host.playing() || !host.window_focused() {
+            self.list_key_held.store(false, Ordering::Relaxed);
+            return Flow::Continue;
+        }
+        if !self.list_key_held.load(Ordering::Relaxed) {
             return Flow::Continue;
         }
         let Some(list) = host.client_session().client_tab_list() else { return Flow::Continue };
