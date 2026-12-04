@@ -2,7 +2,8 @@
 """Copy core crates from horizon-ports/core into a native mod folder.
 
 Horizon refuses dependencies whose path leaves the mod folder, so each mod carries its own
-copy of the core crates it uses, under <mod>/core/<crate>/. The copied Cargo.toml no longer
+copy of the core crates it uses, under <mod>/src/core/<crate>/ (a native package may only hold Rust
+sources and .toml files under src/, besides assets/ and data/). The copied Cargo.toml no longer
 refers to the horizon-ports workspace.
 
 Usage: tools/vendor_core.py <mod folder> <crate> [<crate> ...]
@@ -31,7 +32,7 @@ def vendor(mod_dir: Path, crate: str, done: set) -> None:
     src = CORE / crate
     if not (src / "Cargo.toml").is_file():
         sys.exit(f"unknown core crate: {crate}")
-    dst = mod_dir / "core" / crate
+    dst = mod_dir / "src" / "core" / crate
     if dst.exists():
         shutil.rmtree(dst)
     shutil.copytree(src / "src", dst / "src")

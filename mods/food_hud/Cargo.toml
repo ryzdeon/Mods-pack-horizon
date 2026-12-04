@@ -5,4 +5,4 @@ edition = "2024"
 
 [dependencies]
 horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
-hp-food = { path = "core/food" }
+hp-food = { path = "src/core/food" }

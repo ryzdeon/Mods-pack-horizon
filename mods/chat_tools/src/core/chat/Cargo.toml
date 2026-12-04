@@ -1,0 +1,12 @@
+[package]
+name = "hp-chat"
+version = "0.1.0"
+description = "Chat helpers: timestamps, mention detection, filters, long history"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+
+[dependencies]
+regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
+

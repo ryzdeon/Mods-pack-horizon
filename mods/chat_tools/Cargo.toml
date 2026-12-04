@@ -1,0 +1,8 @@
+[package]
+name = "mod-chat_tools"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+hp-chat = { path = "src/core/chat" }
