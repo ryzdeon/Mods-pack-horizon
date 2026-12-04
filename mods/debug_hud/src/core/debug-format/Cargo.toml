@@ -1,5 +1,5 @@
 [package]
-name = "hp-debug-format"
+name = "hp-debug-format-debug-hud"
 version = "0.1.0"
 description = "Formatting helpers for debug screens (facing, pretty ids, clock), dependency-free"
 edition = "2021"

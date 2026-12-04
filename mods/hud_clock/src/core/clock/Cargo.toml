@@ -1,5 +1,5 @@
 [package]
-name = "hp-clock"
+name = "hp-clock-hud-clock"
 version = "0.1.0"
 description = "HUD clock: settings and fixed-width glyph slots, so the clock never changes width"
 edition = "2021"
@@ -8,5 +8,5 @@ license = "MIT"
 publish = false
 
 [dependencies]
-hp-localtime = { path = "../localtime" }
+hp-localtime = { path = "../localtime", package = "hp-localtime-hud-clock" }
 

@@ -5,4 +5,4 @@ edition = "2024"
 
 [dependencies]
 horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
-hp-clock = { path = "src/core/clock" }
+hp-clock = { path = "src/core/clock", package = "hp-clock-hud-clock" }

@@ -1,5 +1,5 @@
 [package]
-name = "hp-tab-info"
+name = "hp-tab-info-tab-info"
 version = "0.1.0"
 description = "Tab list helpers: client-side TPS estimate, ping display, scrollable layout"
 edition = "2021"

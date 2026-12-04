@@ -1,5 +1,5 @@
 [package]
-name = "hp-localtime"
+name = "hp-localtime-chat-tools"
 version = "0.1.0"
 description = "Local time of day from the system time zone (TZif), without dependencies"
 edition = "2021"

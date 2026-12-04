@@ -5,4 +5,4 @@ edition = "2024"
 
 [dependencies]
 horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
-hp-chat = { path = "src/core/chat" }
+hp-chat = { path = "src/core/chat", package = "hp-chat-chat-tools" }

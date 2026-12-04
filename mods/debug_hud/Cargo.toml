@@ -5,4 +5,4 @@ edition = "2024"
 
 [dependencies]
 horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
-hp-debug-format = { path = "src/core/debug-format" }
+hp-debug-format = { path = "src/core/debug-format", package = "hp-debug-format-debug-hud" }

@@ -1,5 +1,5 @@
 [package]
-name = "hp-chat"
+name = "hp-chat-chat-tools"
 version = "0.1.0"
 description = "Chat helpers: timestamps, mention detection, filters, long history"
 edition = "2021"
@@ -8,6 +8,6 @@ license = "MIT"
 publish = false
 
 [dependencies]
-hp-localtime = { path = "../localtime" }
+hp-localtime = { path = "../localtime", package = "hp-localtime-chat-tools" }
 regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
 

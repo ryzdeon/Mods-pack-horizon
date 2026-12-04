@@ -1,5 +1,5 @@
 [package]
-name = "hp-food"
+name = "hp-food-food-hud"
 version = "0.1.0"
 description = "Hunger, saturation and exhaustion maths for an AppleSkin-like HUD"
 edition = "2021"

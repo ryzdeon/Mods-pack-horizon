@@ -12,15 +12,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "hp-chat"
+name = "hp-chat-chat-tools"
 version = "0.1.0"
 dependencies = [
- "hp-localtime",
+ "hp-localtime-chat-tools",
  "regex",
 ]
 
 [[package]]
-name = "hp-localtime"
+name = "hp-localtime-chat-tools"
 version = "0.1.0"
 
 [[package]]
@@ -33,7 +33,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 name = "mod-chat_tools"
 version = "0.1.0"
 dependencies = [
- "hp-chat",
+ "hp-chat-chat-tools",
 ]
 
 [[package]]
