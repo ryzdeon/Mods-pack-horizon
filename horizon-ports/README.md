@@ -1,0 +1,65 @@
+# horizon-ports
+
+Ports vers Horizon des 19 mods du pack. **État : seuls les cœurs logiques existent.**
+
+## Ce qui est fait, et ce qui ne l'est pas
+
+Le code de Horizon (dépôt `horizon-rust/horizon`, SDK `horizon-mod-api`) n'est pas accessible depuis la session de travail. On ne peut donc pas encore écrire la couche qui se branche sur les hooks du jeu (`impl Hooks`, `ClientHost`, `ServerHost`, réglages, touches, rendu) sans inventer l'API.
+
+Ce dossier contient la partie qui ne dépend pas de Horizon : la logique de chaque mod, en Rust pur, testée. Quand le SDK sera disponible, chaque mod natif (`<mod>/horizon-mod.toml` + `src/lib.rs`) appellera ces crates depuis ses hooks.
+
+> Un `.hmod` natif est compilé à partir de ses propres sources chez le joueur. Il faudra vérifier dans `concepts/dependencies.md` si un mod peut dépendre de ces crates (et des crates externes comme `aes-gcm` ou `regex`). Sinon, on copiera le code dans chaque mod.
+
+## Les crates
+
+| Crate | Pour quel mod | Contenu | Tests |
+|---|---|---|---|
+| `core/netbuf` | tous | Lecture et écriture binaire big-endian : VarInt Minecraft, UUID, chaînes Minecraft et chaînes « Java » | 6 |
+| `core/voice-proto` | 19 Simple Voice Chat | Les 14 canaux `voicechat:*`, les 10 paquets UDP, l'enveloppe chiffrée AES-128-GCM, la poignée de main côté client (renvoi, keep-alive, ping, délai), et côté serveur (nonce lié à l'adresse, validation, expiration) | 25 |
+| `core/emote-proto` | 18 Emotecraft | Conteneur de paquets (version réseau 8), table de découverte, sous-paquets joueur / stop / en-tête / icône / animation, relais serveur qui transmet l'animation sans la décoder | 7 |
+| `core/food` | 1 AppleSkin | Règles de faim de vanilla : manger, épuisement, régénération. Les 10 icônes avec aperçu et saturation, la barre d'épuisement, le clignotement, les valeurs de l'infobulle, une estimation de la vie regagnée. Aucune allocation par image. | 5 |
+| `core/chat` | 8 Chat Tools | Horodatage paramétrable (`[HH:mm]`, `h:mm a`…), détection des mentions (mots entiers, alias), filtres masquer / surligner / remplacer (texte ou regex), historique long avec empilement des répétitions, texte nettoyé pour la copie | 10 |
+| `core/waypoints` | 12 Minimap, 13 World Map, 14 XaeroPlus | Waypoints par monde et par serveur (fichier TOML), waypoints de mort (garder les N derniers), waypoints temporaires, recherche et tri, conversion Nether ↔ Overworld, chunks explorés ou nouveaux (fichiers de région de 128 octets), géométrie de minimap ronde ou carrée, tournante ou nord en haut, niveaux de zoom | 13 |
+
+Pour tester :
+
+```bash
+cargo test
+cargo clippy --all-targets -- -D warnings
+```
+
+Résultat actuel : 66 tests réussis, aucun avertissement clippy.
+
+## État des 19 mods
+
+| # | Mod | Cœur logique | Branchement Horizon | Bloqué par |
+|---|---|---|---|---|
+| 1 | AppleSkin | ✅ `core/food` | ❌ | SDK : HUD, infobulle, valeurs de nourriture de l'objet tenu |
+| 2 | Chat Heads | — (presque tout est du rendu) | ❌ | SDK : rendu des lignes du chat, texture du skin |
+| 3 | Fast IP Ping | — | ❌ | À vérifier d'abord : Horizon fait-il une résolution DNS inverse lente ? |
+| 4 | ShulkerBoxTooltip | à faire (grille et regroupement) | ❌ | SDK : composants d'objet, infobulle |
+| 5 | InventoryHUD+ | à faire (mise en page) | ❌ | SDK : HUD, inventaire, effets |
+| 6 | Jade | — | ❌ | SDK : cible visée, progression du minage |
+| 7 | Freecam | à faire (mouvement de caméra) | ❌ | SDK : contrôle de la caméra |
+| 8 | Chat Tools | ✅ `core/chat` | ❌ | SDK : messages du chat, son, presse-papiers |
+| 9 | 3D Skin Layers | à faire (maillage voxel du skin) | ❌ | SDK : rendu du modèle joueur |
+| 10 | Not Enough Animations | — | ❌ | SDK : poses du modèle joueur |
+| 11 | JEI | — | ❌ | Accès au mod officiel `recipes` |
+| 12 | Minimap | ✅ `core/waypoints` | ❌ | Accès au mod officiel `minimap` |
+| 13 | World Map | ✅ `core/waypoints` (zones explorées) | ❌ | SDK : écran plein, couleurs des blocs |
+| 14 | XaeroPlus | ✅ `core/waypoints` (nouveaux chunks, recherche) | ❌ | Comme 12 et 13 |
+| 15 | Continuity | à faire (lecteur des `.properties` CTM) | ❌ | SDK : modèles de blocs |
+| 16 | Skyboxify | à faire (lecteur des `.properties` de ciel) | ❌ | SDK : rendu du ciel |
+| 17 | Modern UI | — | ❌ | SDK : rendu de l'interface |
+| 18 | Emotecraft | ✅ `core/emote-proto` (réseau) | ❌ | SDK : canaux personnalisés, os du modèle joueur. Décodeur d'animation à écrire. |
+| 19 | Simple Voice Chat | ✅ `core/voice-proto` (réseau complet) | ❌ | SDK : canaux personnalisés, micro, son. Opus à intégrer. |
+
+Légende : ✅ fait et testé · « à faire » = logique pure qu'on peut encore écrire sans Horizon · — = presque tout dépend de l'API du jeu.
+
+## Licences
+
+Voir `../research/LICENCES.md`. Ces crates sont des implémentations indépendantes, sans code copié, sous licence MIT. Les protocoles de Simple Voice Chat (« All Rights Reserved ») et d'Emotecraft (GPL-3.0) ont été réécrits à partir de la description de `../research/PROTOCOLES.md`.
+
+## Prochaine étape
+
+Donner l'accès au code de Horizon : un fork attaché à une session, ou le dossier `.horizon/sdk/` d'un projet `cargo horizon-mod new`. Ensuite, pour chaque mod : `cargo horizon-mod new <id> --template native`, brancher le cœur sur les hooks, puis `cargo horizon-mod check` et `horizon-launcher native-build`.

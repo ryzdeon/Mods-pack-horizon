@@ -1,0 +1,15 @@
+[package]
+name = "hp-waypoints"
+version = "0.1.0"
+description = "Waypoints, explored-chunk maps and minimap geometry shared by the map mods"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+
+[lints]
+workspace = true

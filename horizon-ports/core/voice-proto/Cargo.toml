@@ -1,0 +1,17 @@
+[package]
+name = "hp-voice-proto"
+version = "0.1.0"
+description = "Independent implementation of the Simple Voice Chat network protocol (compatibility version 21)"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hp-netbuf = { path = "../netbuf" }
+aes-gcm = "0.10"
+hmac = "0.12"
+sha2 = "0.10"
+
+[lints]
+workspace = true

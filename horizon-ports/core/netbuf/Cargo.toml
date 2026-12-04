@@ -1,0 +1,11 @@
+[package]
+name = "hp-netbuf"
+version = "0.1.0"
+description = "Big-endian binary reader/writer with Minecraft-style VarInt, UUID and string encodings"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
