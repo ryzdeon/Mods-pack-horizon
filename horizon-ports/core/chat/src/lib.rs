@@ -4,12 +4,14 @@
 //! * [`mention`]: finds the player's name (and aliases) in a message;
 //! * [`filter`]: hide, highlight or rewrite messages with plain or regex rules;
 //! * [`history`]: a longer chat history that can stack repeated messages;
+//! * [`localtime`]: the system time zone, to show timestamps in local time;
 //! * [`strip_formatting`]: plain text for copying a message.
 //!
 //! Chat Tools is GPL-3.0; this is an independent implementation (no code copied).
 
 pub mod filter;
 pub mod history;
+pub mod localtime;
 pub mod mention;
 pub mod timestamp;
 

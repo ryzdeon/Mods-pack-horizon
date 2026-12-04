@@ -99,7 +99,7 @@ impl Hooks for Mod {
         let icons = hunger_icons(now, held);
         // Seconds since start, in ticks (20 per second).
         let time = self.started.elapsed().as_secs_f32() * 20.0;
-        let pulse = flash_alpha(time, 20.0, 0.25);
+        let pulse = flash_alpha(time, 20.0, 0.45);
 
         // Exhaustion: a thin bar above the food row, filling from the right.
         let frac = exhaustion_fraction(now);
@@ -115,8 +115,8 @@ impl Hooks for Mod {
             // Hunger preview: icons the held food would fill, flashing.
             if held.is_some() && icon.preview != icon.food {
                 let colour = match icon.preview {
-                    Fill::Full => 0xFFC0_7A2E,
-                    Fill::Half => 0xFFA0_6020,
+                    Fill::Full => 0xFFFF_B030,
+                    Fill::Half => 0xFFE0_9020,
                     Fill::Empty => 0,
                 };
                 if colour != 0 {

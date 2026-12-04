@@ -12,6 +12,7 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hp_chat::filter::{ChatFilter, FilterRule};
+use hp_chat::localtime::system_utc_offset;
 use hp_chat::mention::MentionMatcher;
 use hp_chat::strip_formatting;
 use hp_chat::timestamp::{LocalTime, Pattern};
@@ -43,6 +44,8 @@ struct State {
     /// Name the mention matcher was built for, to rebuild it when the player changes.
     matcher_for: Option<String>,
     matcher: MentionMatcher,
+    /// (when it was read, UTC offset in seconds).
+    utc_offset: Option<(i64, i32)>,
 }
 
 struct Mod {
@@ -59,19 +62,25 @@ impl Default for Mod {
                 filter,
                 matcher_for: None,
                 matcher: MentionMatcher::new::<&str>(&[], false),
+                utc_offset: None,
             }),
         }
     }
 }
 
-/// Local time of day, using the TZ offset the system reports through `date`-free means:
-/// Horizon gives no clock with a time zone, so this uses UTC unless `TZ_OFFSET_MINUTES`
-/// is set in the environment (e.g. 60 for UTC+1).
-fn local_time() -> LocalTime {
-    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    let offset_min: i64 = std::env::var("TZ_OFFSET_MINUTES").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
-    let day_secs = (secs + offset_min * 60).rem_euclid(86_400);
-    LocalTime { hour: (day_secs / 3600) as u8, minute: (day_secs / 60 % 60) as u8, second: (day_secs % 60) as u8 }
+/// Local time of day: the UTC clock plus the system's time-zone offset, read from the
+/// system's TZif file and refreshed at most once a minute.
+fn local_time(cache: &mut Option<(i64, i32)>) -> LocalTime {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let offset = match *cache {
+        Some((at, off)) if now - at < 60 => off,
+        _ => {
+            let off = system_utc_offset(now);
+            *cache = Some((now, off));
+            off
+        }
+    };
+    hp_chat::localtime::local_time(now, offset)
 }
 
 fn styled(text: Text, colour: Option<&str>, click: Option<TextClick>) -> Text {
@@ -125,8 +134,11 @@ impl Hooks for Mod {
         };
         let click = state.settings.copy_on_click.then(|| TextClick::CopyToClipboard(plain.clone()));
         let mut line = Text::literal("");
-        if let Some(pattern) = &state.settings.timestamp {
-            line = line.append(styled(Text::literal(pattern.format(local_time())), Some("gray"), None));
+        if state.settings.timestamp.is_some() {
+            let now = local_time(&mut state.utc_offset);
+            if let Some(pattern) = &state.settings.timestamp {
+                line = line.append(styled(Text::literal(pattern.format(now)), Some("gray"), None));
+            }
         }
         line = line.append(styled(Text::literal(""), colour.as_deref(), None).append(body));
         *event.message = styled(line, None, click);
