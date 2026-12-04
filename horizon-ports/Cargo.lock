@@ -182,6 +182,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "hp-debug-hud"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "hp-emote-proto"
 version = "0.1.0"
 dependencies = [
@@ -210,6 +218,10 @@ version = "0.1.0"
 dependencies = [
  "hp-props",
 ]
+
+[[package]]
+name = "hp-tab-info"
+version = "0.1.0"
 
 [[package]]
 name = "hp-voice-proto"

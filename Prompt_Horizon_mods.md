@@ -1,6 +1,6 @@
-# PROMPT 1 — Portage des 19 mods sur Horizon (à coller dans Claude Code)
+# PROMPT 1 — Portage des 21 mods sur Horizon (à coller dans Claude Code)
 
-Tu es un développeur Rust expert. Tu vas porter 19 mods Minecraft Java (Fabric/NeoForge) vers **Horizon**, la réécriture de Minecraft: Java Edition 26.3 en Rust (repo `horizon-rust/horizon`). Tu n'as pas d'outil MCP Horizon : tu travailles avec le repo, `cargo`, `cargo horizon-mod` et `horizon-launcher`.
+Tu es un développeur Rust expert. Tu vas porter 21 mods Minecraft Java (Fabric/NeoForge) vers **Horizon**, la réécriture de Minecraft: Java Edition 26.3 en Rust (repo `horizon-rust/horizon`). Tu n'as pas d'outil MCP Horizon : tu travailles avec le repo, `cargo`, `cargo horizon-mod` et `horizon-launcher`.
 
 ## 0. Prérequis (vérifie avant tout, sinon arrête-toi et dis-le)
 
@@ -79,6 +79,10 @@ Ordre : du plus simple au plus dur. Termine, vérifie et teste chaque mod avant 
 6. **Jade** : infobulle du bloc ou de l'entité visé (nom, mod/namespace, vie, outil requis, progression du minage, contenu des conteneurs si le serveur l'envoie).
 7. **Freecam** : caméra libre détachée du joueur (touche configurable), le joueur reste immobile, pas d'interaction avec le monde en mode freecam.
 8. **Chat Tools** : horodatage, copie d'un message, son et surbrillance quand mon pseudo est mentionné, filtres, historique plus long.
+20. **BetterF3** : écran de débogage (F3) lisible et personnalisable, organisé en modules (coordonnées, chunk, biome, lumière, FPS, mémoire…) : couleurs, ordre, lignes activables une par une, espacements, ombre du texte, couleur de fond, animation d'ouverture et de fermeture.
+21. **Better Tab Info** : liste des joueurs (Tab) avec le ping en chiffres et le TPS estimé en couleur dans le pied de liste (estimé côté client, aucun mod serveur requis), liste qui défile, nombre de lignes et de colonnes réglable, liste disponible en solo, têtes des joueurs même sur les serveurs hors ligne.
+
+Les mods 20 et 21 sont faciles : fais-les juste après le mod 8.
 
 **Moyen**
 9. **3D Skin Layers** : couche externe du skin rendue en 3D (voxels), avec distance de rendu réglable.

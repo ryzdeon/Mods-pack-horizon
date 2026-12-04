@@ -12,6 +12,8 @@ members = [
     "core/sky",
     "core/skin-layers",
     "core/container-preview",
+    "core/debug-hud",
+    "core/tab-info",
 ]
 
 [workspace.package]

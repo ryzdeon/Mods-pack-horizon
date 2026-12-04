@@ -1,6 +1,6 @@
 # horizon-ports
 
-Ports vers Horizon des 19 mods du pack. **État : seuls les cœurs logiques existent.**
+Ports vers Horizon des 21 mods du pack. **État : seuls les cœurs logiques existent.**
 
 ## Ce qui est fait, et ce qui ne l'est pas
 
@@ -24,6 +24,8 @@ Ce dossier contient la partie qui ne dépend pas de Horizon : la logique de chaq
 | `core/sky` | 16 Skyboxify | Ciels OptiFine : chemins de texture (`~/`, `./`, `ns:`), heures → ticks, courbe de fondu (début de disparition déduit), 9 modes de mélange, rotation, axe, jours et boucle de jours, météo, biomes, hauteurs, transition douce, ordre `sky0`, `sky1`… | 6 |
 | `core/skin-layers` | 9 3D Skin Layers | Couche externe du skin en voxels pour les 6 parties (bras fins inclus, anciens skins 64×32), sans faces cachées, seuil d'alpha, empreinte du skin pour le cache, distance d'affichage | 5 |
 | `core/container-preview` | 4 ShulkerBoxTooltip | Grille complète (shulker, coffre, tonneau, distributeur, entonnoir), mode compact qui regroupe les objets identiques, coupure avec compteur « +N », taille de l'infobulle, libellés `1.2k`, couleur des 16 shulkers teintes | 4 |
+| `core/debug-hud` | 20 BetterF3 | Écran F3 en modules réglables : ordre, côté, couleurs, lignes activables, espacements, ombre, fond, animation d'ouverture. Lignes lisibles (direction, chunk, biome joliment nommé, heure du jeu, mémoire), IPS colorés, libellés FR/EN, configuration TOML | 5 |
+| `core/tab-info` | 21 Better Tab Info | TPS estimé côté client à partir de l'heure du monde envoyée par le serveur, ping en chiffres et en barres, couleurs, pied de liste, grille avec nombre de lignes et de colonnes réglable et défilement, tri comme vanilla | 4 |
 | `core/waypoints` | 12 Minimap, 13 World Map, 14 XaeroPlus | Waypoints par monde et par serveur (fichier TOML), waypoints de mort (garder les N derniers), waypoints temporaires, recherche et tri, conversion Nether ↔ Overworld, chunks explorés ou nouveaux (fichiers de région de 128 octets), géométrie de minimap ronde ou carrée, tournante ou nord en haut, niveaux de zoom | 13 |
 
 Pour tester :
@@ -33,9 +35,9 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 ```
 
-Résultat actuel : 92 tests réussis, aucun avertissement clippy.
+Résultat actuel : 101 tests réussis, aucun avertissement clippy.
 
-## État des 19 mods
+## État des 21 mods
 
 | # | Mod | Cœur logique | Branchement Horizon | Bloqué par |
 |---|---|---|---|---|
@@ -58,6 +60,8 @@ Résultat actuel : 92 tests réussis, aucun avertissement clippy.
 | 17 | Modern UI | — | ❌ | SDK : rendu de l'interface |
 | 18 | Emotecraft | ✅ `core/emote-proto` (réseau) | ❌ | SDK : canaux personnalisés, os du modèle joueur. Décodeur d'animation à écrire. |
 | 19 | Simple Voice Chat | ✅ `core/voice-proto` (réseau complet) | ❌ | SDK : canaux personnalisés, micro, son. Opus à intégrer. |
+| 20 | BetterF3 | ✅ `core/debug-hud` | ❌ | SDK : remplacer l'écran F3, données de la partie (position, biome, lumière, cible…) |
+| 21 | Better Tab Info | ✅ `core/tab-info` | ❌ | SDK : liste des joueurs, réception de l'heure du monde, têtes des joueurs |
 
 Légende : ✅ fait et testé · « à faire » = logique pure qu'on peut encore écrire sans Horizon · — = presque tout dépend de l'API du jeu.
 

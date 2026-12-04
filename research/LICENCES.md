@@ -1,4 +1,4 @@
-# Licences des 19 mods d'origine
+# Licences des mods d'origine
 
 Relevé du 4 décembre 2026. Sources : l'API Modrinth (licence déclarée, lien vers les sources), la licence détectée par GitHub sur chaque dépôt, et la lecture directe du fichier de licence quand GitHub ne la reconnaît pas (Jade, tr7zw, Simple Voice Chat).
 
@@ -43,6 +43,8 @@ Dans tous les cas :
 | 17 | Modern UI | BloCamLimb | **LGPL-3.0** (GitHub) / LGPL-3.0-or-later (Modrinth) | github.com/BloCamLimb/ModernUI-MC | Oui | Port en LGPL-3.0 si on copie. La bibliothèque « Modern UI » elle-même (dépôt séparé) n'a pas été vérifiée. |
 | 18 | Emotecraft | KosmX | **GPL-3.0** | github.com/KosmX/emotes | Oui, si le port est en GPL | Le format d'animation vient de PlayerAnimationLibrary, qui est sous **MIT**. |
 | 19 | Simple Voice Chat | henkelmax | **All Rights Reserved** (fichier `license` : « Copyright (c) Max Henkel - All Rights Reserved ») | github.com/henkelmax/simple-voice-chat (source visible, non libre) | **Non** | Réimplémentation seulement, sans ses icônes. Voir la note sur l'interopérabilité. |
+| 20 | BetterF3 | TreyRuffy (fork de cominixo/BetterF3) | **MIT** | github.com/TreyRuffy/BetterF3 | Oui | Garder la mention MIT. |
+| 21 | Better Tab Info | tricube3 | **MIT** | github.com/tricube3/better-tab | Oui | Garder la mention MIT. |
 
 ## Notes
 
