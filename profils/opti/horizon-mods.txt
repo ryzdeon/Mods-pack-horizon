@@ -1,6 +1,5 @@
 mod.food_hud:true
 mod.chat_heads:true
-mod.fast_ping:true
 mod.container_tooltip:true
 mod.inventory_hud:true
 mod.block_info:true

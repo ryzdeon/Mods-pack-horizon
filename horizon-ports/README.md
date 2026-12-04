@@ -1,6 +1,6 @@
 # horizon-ports
 
-Ports vers Horizon des 21 mods du pack. **État : seuls les cœurs logiques existent.**
+Ports vers Horizon des 21 mods du pack : les cœurs logiques, testés. **L'état à jour des mods est dans `../PLAN.md`** ; le tableau plus bas date d'avant l'accès au SDK.
 
 ## Ce qui est fait, et ce qui ne l'est pas
 

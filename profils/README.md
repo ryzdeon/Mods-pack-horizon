@@ -23,7 +23,7 @@ Les identifiants sont fixés ici pour que les fichiers `horizon-mods.txt` resten
 |---|---|---|---|---|---|
 | 1 | AppleSkin | `food_hud` | ✅ | ✅ | Très faible : quelques icônes dans le HUD |
 | 2 | Chat Heads | `chat_heads` | ✅ | ✅ | Très faible : une petite texture par ligne de chat |
-| 3 | Fast IP Ping | `fast_ping` | ✅ | ✅ | Aucun (accélère la liste des serveurs) |
+| 3 | Fast IP Ping | `fast_ping` | — | — | Inutile sur Horizon (voir `PLAN.md`) |
 | 4 | ShulkerBoxTooltip | `container_tooltip` | ✅ | ✅ | Très faible : seulement quand une infobulle est ouverte |
 | 5 | InventoryHUD+ | `inventory_hud` | ✅ | ✅ | Faible : quelques icônes dans le HUD |
 | 6 | Jade | `block_info` | ✅ | ✅ | Faible : une petite fenêtre, un rayon de visée par image |
