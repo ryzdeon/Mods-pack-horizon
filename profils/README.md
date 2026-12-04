@@ -1,6 +1,6 @@
 # Deux profils : Opti et Full
 
-Les deux profils utilisent les mêmes mods (les 21 du pack, rien d'autre). **Opti** n'active que les mods légers. **Full** active tout, avec des réglages par défaut qui limitent le lag.
+Les deux profils utilisent les mêmes mods (les 21 du pack, plus l'horloge `hud_clock` ajoutée à la demande, rien d'autre). **Opti** n'active que les mods légers. **Full** active tout, avec des réglages par défaut qui limitent le lag.
 
 Horizon remplace déjà les mods de performance Java (Sodium, Lithium…) : il n'y a rien à ajouter pour optimiser. Le gain du profil Opti vient de ce qu'on n'active pas.
 
@@ -42,6 +42,7 @@ Les identifiants sont fixés ici pour que les fichiers `horizon-mods.txt` resten
 | 19 | Simple Voice Chat | `voice_chat` | ✅ | ✅ | Faible à moyen : encodage Opus et réseau, sur des threads à part |
 | 20 | BetterF3 | `debug_hud` | ✅ | ✅ | Aucun quand l'écran F3 est fermé |
 | 21 | Better Tab Info | `tab_info` | ✅ | ✅ | Très faible : seulement quand la liste Tab est ouverte |
+| 22 | (aucun : remplace l'horloge de Horizon) | `hud_clock` | ✅ | ✅ | Très faible : 5 chiffres dans un coin, l'heure lue 4 fois par seconde |
 
 Parties serveur, optionnelles, à installer seulement sur un serveur Horizon : `voice_chat_server` et `emotes_server`.
 

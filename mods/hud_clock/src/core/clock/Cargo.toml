@@ -1,0 +1,12 @@
+[package]
+name = "hp-clock"
+version = "0.1.0"
+description = "HUD clock: settings and fixed-width glyph slots, so the clock never changes width"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+
+[dependencies]
+hp-localtime = { path = "../localtime" }
+

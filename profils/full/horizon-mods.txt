@@ -19,3 +19,4 @@ mod.emotes:true
 mod.voice_chat:true
 mod.debug_hud:true
 mod.tab_info:true
+mod.hud_clock:true
