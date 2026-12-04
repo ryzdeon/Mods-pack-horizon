@@ -55,6 +55,13 @@ Livre d'abord un fichier `PLAN.md` avec un tableau : mod → hooks Horizon utili
   - Aucun appel réseau hors besoin réel, aucune télémétrie.
   - Aucune écriture hors des dossiers de config et de données prévus par `how-to/mod-settings.md` et `concepts/attachments.md`.
 
+## 2 bis. Identifiants et deux profils (Opti et Full)
+
+- Utilise exactement les identifiants du tableau de `profils/README.md` dans `horizon-mod.toml` (`food_hud`, `chat_heads`, `fast_ping`, `container_tooltip`, `inventory_hud`, `block_info`, `freecam`, `chat_tools`, `skin_layers_3d`, `player_animations`, `recipes_plus`, `minimap_plus`, `world_map`, `map_extras`, `connected_textures`, `custom_sky`, `modern_ui`, `emotes`, `voice_chat`, `debug_hud`, `tab_info`, plus `voice_chat_server` et `emotes_server`). Les fichiers `profils/opti/horizon-mods.txt` et `profils/full/horizon-mods.txt` en dépendent.
+- **Opti** n'active que les mods légers ; **Full** active tout. Aucun mod en dehors des 21 de la liste.
+- Chaque mod coûteux propose les réglages anti-lag de `profils/README.md`, avec ces valeurs par défaut.
+- Mesure l'effet de chaque mod en jeu (FPS moyen et 1 % les plus bas, même scène, avec et sans le mod) et note le résultat dans son `README.md` et dans le tableau de `profils/README.md`.
+
 ## 3. Compatibilité (très important)
 
 Usage : solo, LAN et serveur Horizon, **et compatible vanilla**. Avant de coder, lis `how-to/native-mods/11-multiplayer.md`.
@@ -138,7 +145,8 @@ Liste aussi :
 
 - les fichiers `.hmod` produits (`target/horizon-mod/<id>.hmod` de chaque mod) ;
 - comment les installer : soit par la page **Mods** du launcher, soit en copiant les mods natifs dans `horizon-native-mods/` (dans le dossier du jeu, à côté de `options.txt`) puis en ajoutant une ligne `mod.<id>:true` par mod dans `horizon-mods.txt` ;
-- les mods `<id>_server` à mettre sur un serveur Horizon dédié.
+- les mods `<id>_server` à mettre sur un serveur Horizon dédié ;
+- les deux profils : quels mods sont dans `profils/opti/horizon-mods.txt` et `profils/full/horizon-mods.txt`, et les FPS mesurés pour chacun.
 
 ---
 
