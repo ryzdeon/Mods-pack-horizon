@@ -12,6 +12,7 @@ members = [
     "core/sky",
     "core/skin-layers",
     "core/container-preview",
+    "core/debug-format",
     "core/debug-hud",
     "core/tab-info",
 ]

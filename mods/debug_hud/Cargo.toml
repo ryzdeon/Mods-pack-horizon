@@ -1,0 +1,8 @@
+[package]
+name = "mod-debug_hud"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+hp-debug-format = { path = "core/debug-format" }

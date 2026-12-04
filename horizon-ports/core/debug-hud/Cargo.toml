@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+hp-debug-format = { path = "../debug-format" }
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
 

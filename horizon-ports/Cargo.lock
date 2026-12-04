@@ -182,9 +182,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "hp-debug-format"
+version = "0.1.0"
+
+[[package]]
 name = "hp-debug-hud"
 version = "0.1.0"
 dependencies = [
+ "hp-debug-format",
  "serde",
  "toml",
 ]

@@ -1,0 +1,9 @@
+[package]
+name = "hp-debug-format"
+version = "0.1.0"
+description = "Formatting helpers for debug screens (facing, pretty ids, clock), dependency-free"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+
