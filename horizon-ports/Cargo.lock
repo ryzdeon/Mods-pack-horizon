@@ -214,6 +214,10 @@ name = "hp-food"
 version = "0.1.0"
 
 [[package]]
+name = "hp-freecam"
+version = "0.1.0"
+
+[[package]]
 name = "hp-localtime"
 version = "0.1.0"
 

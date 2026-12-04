@@ -1,0 +1,11 @@
+[package]
+name = "hp-freecam"
+version = "0.1.0"
+description = "Free camera movement: flight from the movement keys, look angles, smoothing between ticks"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

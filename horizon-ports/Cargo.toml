@@ -7,6 +7,7 @@ members = [
     "core/food",
     "core/localtime",
     "core/clock",
+    "core/freecam",
     "core/chat",
     "core/waypoints",
     "core/props",

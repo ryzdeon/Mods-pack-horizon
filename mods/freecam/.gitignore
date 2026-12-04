@@ -1,0 +1,5 @@
+/target
+/.horizon/sdk/
+# No registry dependency: the launcher needs no lock. Regenerate with
+# `horizon-launcher native-lock` if a crates.io dependency is added.
+Cargo.lock

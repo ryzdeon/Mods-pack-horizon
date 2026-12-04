@@ -1,0 +1,9 @@
+[package]
+name = "hp-freecam-freecam"
+version = "0.1.0"
+description = "Free camera movement: flight from the movement keys, look angles, smoothing between ticks"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+
