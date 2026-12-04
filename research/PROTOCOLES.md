@@ -139,7 +139,23 @@ Les paquets que le serveur ne sait pas déchiffrer, ou dont le `connectionId` es
 
 - Un paquet Mic a une durée de vie de 500 ms : passé ce délai, il est jeté.
 - Un numéro de séquence négatif (−1) marque un son produit côté serveur, par l'API d'un addon, et non par le micro d'un joueur. Le format exact de ces données (PCM 16 bits little-endian, ou Opus) est **[à vérifier]**.
-- **[à vérifier]** L'ordre exact de la poignée de main. Ce qui est probable : le client répète Authenticate jusqu'à recevoir AuthenticateAck, renvoie le nonce reçu dans ConnectionCheck, puis attend ConnectionCheckAck. À lire dans le code client (classe de connexion vocale côté client) et dans le serveur (`voice/server/Server.java`).
+### Poignée de main UDP (vérifiée dans `voice/server/Server.java`)
+
+1. Le client envoie **Authenticate** (0x05). Comme c'est de l'UDP, il le répète tant qu'il n'a pas de réponse.
+2. Le serveur répond **AuthenticateAck** (0x06) avec un nonce de 16 octets. Ce nonce est un HMAC calculé par le serveur sur le `connectionId` et l'adresse IP:port d'où vient le paquet. La connexion n'est pas encore créée.
+3. Le client renvoie ce nonce, sans le modifier, dans **ConnectionCheck** (0x09), **depuis la même adresse**. Le serveur ignore un nonce faux ou venu d'une autre adresse : le client prouve ainsi qu'il peut recevoir des paquets à cette adresse.
+4. Le serveur crée la connexion et répond **ConnectionCheckAck** (0x0A). Un ConnectionCheck répété depuis la même adresse reçoit un nouvel Ack.
+5. Ensuite :
+   - le serveur envoie un **KeepAlive** (0x08) toutes les `keep-alive` ms, et le client doit en renvoyer un ;
+   - sans réponse pendant 10 × `keep-alive` (10 s par défaut), le serveur supprime la connexion et le secret ;
+   - le serveur envoie aussi des **Ping** (0x07), que le client renvoie tels quels pour mesurer la latence.
+
+### Routage des sons par le serveur (vérifié)
+
+- **Proximité :** un PlayerSound (0x02) est envoyé à chaque joueur à portée, sauf à l'émetteur. Dans ce paquet, `canal` = `émetteur` = UUID du joueur qui parle, et la distance vaut 48 blocs, ou 24 s'il chuchote.
+- **Groupe :** un GroupSound (0x03) est envoyé aux membres du groupe, avec `canal` = `émetteur` = UUID du joueur.
+- **Spectateur :** un LocationSound (0x04) part de la position des yeux du joueur, si l'option `spectator_interaction` est activée.
+- Le serveur jette toute trame audio de plus de 1275 octets.
 
 ## 1.5 Audio
 
@@ -206,15 +222,17 @@ Règles du lecteur :
 
 | Id | Nom | Corps |
 |---|---|---|
-| 0x00 | animation, ancien format (PlayerAnimator) | **[à vérifier]** `EmoteDataPacket` |
+| 0x00 | animation, ancien format (PlayerAnimator) | `int` tick de départ, puis l'animation au format « legacy » de PlayerAnimationLibrary (`LegacyAnimationBinary`). Envoyé seulement si l'autre côté n'annonce pas 0x99. |
 | 0x01 | données joueur | uuid du joueur ; à partir de la version 1 : `byte` « forcé » (0 ou 1) |
-| 0x05 | retrait d'emotes | **[à vérifier]** `RemoveEmotesPacket` |
+| 0x03 | son de l'emote (facultatif) | v3 : son Opus (VarInt pré-saut et gain, VarInt fin, VarInt début de boucle + 1, VarInt nombre de trames, puis chaque trame : VarInt taille + octets). v2 : fichier `.nbs` brut, ancien format. |
+| 0x05 | retrait d'emotes (vers le client seulement) | liste d'uuid ; l'encodage de la liste vient de la bibliothèque `mocha` **[à vérifier]** |
 | 0x08 | découverte | `int` nombre, puis autant de paires (`byte` id, `byte` version) ; envoyé seulement avec CONFIG |
 | 0x0A | stop | uuid de l'emote à arrêter |
-| 0x11 | en-tête (nom, auteur, description) | **[à vérifier]** `EmoteHeaderPacket` |
-| 0x12 | icône | **[à vérifier]** `EmoteIconPacket` |
-| ? | son | **[à vérifier]** `SongPacket` (id non relevé ; le son passe de `.nbs` à `.opus` dans une PR récente) |
+| 0x11 | en-tête (vers le client seulement) | chaînes : nom, description, auteur ; à partir de la v2 : dossier, puis liste de badges (`int` nombre + chaînes). Une chaîne vide s'écrit `int` 0. |
+| 0x12 | icône (vers le client seulement, facultatif) | `int` taille + octets de l'image ; envoyé seulement avec le but FILE |
 | 0x99 | animation, nouveau format (PlayerAnimationLibrary) | `float` tick de départ, puis l'animation au format binaire de PlayerAnimationLibrary, dans la version du sous-paquet |
+
+La version de chaque sous-paquet envoyé est le minimum entre la version locale et celle que l'autre côté a annoncée lors de la découverte.
 
 La table de découverte (les paires id/version) sert aussi à annoncer des options, via des clés qui ne sont pas des sous-paquets :
 
@@ -254,17 +272,17 @@ La table de découverte (les paires id/version) sert aussi à annoncer des optio
 - `voice/common/` : `NetworkMessage`, `Secret`, `MicPacket`, `SoundPacket`, `PlayerSoundPacket`, `GroupSoundPacket`, `LocationSoundPacket`, `AuthenticatePacket`, `AuthenticateAckPacket`, `PingPacket`, `KeepAlivePacket`, `ConnectionCheckPacket`, `ConnectionCheckAckPacket`, `PlayerState`, `ClientGroup`, `AudioUtils`, `Utils`
 - `plugins/impl/` : `GroupImpl`, `VolumeCategoryImpl`
 - `config/ServerConfig.java`
+- `voice/server/Server.java` (poignée de main, keep-alive, routage)
 - `gradle.properties` à la racine du dépôt
 
 **Emotecraft**, branche `dev`, dossier `emotesAPI/src/main/java/io/github/kosmx/emotes/common/` :
 
 - `CommonData.java`
 - `network/` : `EmotePacket`, `PacketTask`, `PacketConfig`, `CommonNetwork`
-- `network/objects/` : `DiscoveryPacket`, `PlayerDataPacket`, `StopPacket`, `NewAnimPacket`
+- `network/objects/` : `AbstractNetworkPacket`, `DiscoveryPacket`, `PlayerDataPacket`, `StopPacket`, `NewAnimPacket`, `EmoteDataPacket`, `EmoteHeaderPacket`, `EmoteIconPacket`, `SongPacket`, `RemoveEmotesPacket`
 - et le wiki GitHub (« Emote binary »), pour le contexte
 
 **Restent à lire** pour lever les **[à vérifier]** :
 
-- Simple Voice Chat : le code client de la connexion UDP et `voice/server/Server.java` (ordre de la poignée de main).
-- Emotecraft : `EmoteDataPacket`, `EmoteHeaderPacket`, `EmoteIconPacket`, `SongPacket`, `RemoveEmotesPacket`, `NetData`, `AbstractNetworkPacket`, et l'enregistrement des canaux côté Minecraft.
+- Emotecraft : `NetData`, `PacketBound`, et l'enregistrement des canaux côté Minecraft (le moment où se fait la découverte).
 - PlayerAnimationLibrary : `AnimationBinary` et `NetworkUtils`.
