@@ -1,0 +1,11 @@
+[package]
+name = "hp-skin-layers"
+version = "0.1.0"
+description = "Voxel mesh of the outer skin layer for a 3D Skin Layers-like mod"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

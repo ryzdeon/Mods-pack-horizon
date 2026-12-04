@@ -7,6 +7,11 @@ members = [
     "core/food",
     "core/chat",
     "core/waypoints",
+    "core/props",
+    "core/ctm",
+    "core/sky",
+    "core/skin-layers",
+    "core/container-preview",
 ]
 
 [workspace.package]

@@ -171,6 +171,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "hp-container-preview"
+version = "0.1.0"
+
+[[package]]
+name = "hp-ctm"
+version = "0.1.0"
+dependencies = [
+ "hp-props",
+]
+
+[[package]]
 name = "hp-emote-proto"
 version = "0.1.0"
 dependencies = [
@@ -184,6 +195,21 @@ version = "0.1.0"
 [[package]]
 name = "hp-netbuf"
 version = "0.1.0"
+
+[[package]]
+name = "hp-props"
+version = "0.1.0"
+
+[[package]]
+name = "hp-skin-layers"
+version = "0.1.0"
+
+[[package]]
+name = "hp-sky"
+version = "0.1.0"
+dependencies = [
+ "hp-props",
+]
 
 [[package]]
 name = "hp-voice-proto"
