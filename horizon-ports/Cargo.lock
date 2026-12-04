@@ -172,6 +172,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "hp-chat-heads"
+version = "0.1.0"
+
+[[package]]
 name = "hp-clock"
 version = "0.1.0"
 dependencies = [

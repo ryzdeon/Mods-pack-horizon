@@ -1,0 +1,8 @@
+[package]
+name = "mod-chat_heads"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+hp-chat-heads = { path = "src/core/chat-heads", package = "hp-chat-heads-chat-heads" }

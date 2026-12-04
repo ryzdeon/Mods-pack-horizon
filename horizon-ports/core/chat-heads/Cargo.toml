@@ -1,0 +1,11 @@
+[package]
+name = "hp-chat-heads"
+version = "0.1.0"
+description = "Finds who wrote a chat line that the server sent as plain system text"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

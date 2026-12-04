@@ -1,0 +1,9 @@
+[package]
+name = "hp-chat-heads-chat-heads"
+version = "0.1.0"
+description = "Finds who wrote a chat line that the server sent as plain system text"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+
