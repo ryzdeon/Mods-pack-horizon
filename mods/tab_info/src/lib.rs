@@ -130,7 +130,14 @@ impl Hooks for Mod {
         let left = (w - total_w) / 2.0;
         let top = 10.0;
         let footer_h = ROW_H + PAD;
-        draw.fill([left - PAD, top - PAD, total_w + 2.0 * PAD, rows * (ROW_H + 1.0) + footer_h + 2.0 * PAD], 0x8000_0000);
+        // Footer: TPS and own ping; the background is as wide as it or the columns.
+        let pieces = footer(tps, 20.0, own_ping);
+        let fw: f32 = pieces.iter().map(|(t, _)| draw.text_width(t)).sum();
+        let box_w = total_w.max(fw);
+        draw.fill(
+            [(w - box_w) / 2.0 - PAD, top - PAD, box_w + 2.0 * PAD, rows * (ROW_H + 1.0) + footer_h + 2.0 * PAD],
+            0x8000_0000,
+        );
 
         for index in view.first..view.end {
             let Some((row, col)) = view.cell(index) else { continue };
@@ -145,9 +152,7 @@ impl Hooks for Mod {
             draw.text(&ping, [x + cell_w - pw - 1.0, y + 1.0], opaque(ping_color(e.latency)), true);
         }
 
-        // Footer: TPS and own ping, centred.
-        let pieces = footer(tps, 20.0, own_ping);
-        let fw: f32 = pieces.iter().map(|(t, _)| draw.text_width(t)).sum();
+        // Footer, centred.
         let mut x = (w - fw) / 2.0;
         let y = top + rows * (ROW_H + 1.0) + PAD;
         for (text, rgb) in &pieces {

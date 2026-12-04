@@ -45,10 +45,12 @@ impl TpsEstimator {
     }
 
     /// Records a world time update received at `now_ms` (client monotonic clock).
-    /// A jump backwards (new world, `/time set`) restarts the estimate.
+    /// A jump backwards (new world, `/time set`) restarts the estimate, and so does a gap
+    /// longer than `stale_after_ms`: a paused single player world stops its clock, and the
+    /// pause must not count as lag.
     pub fn on_time_update(&mut self, now_ms: u64, game_time: i64) {
         if let Some(&(t, g)) = self.samples.back() {
-            if game_time < g || now_ms < t {
+            if game_time < g || now_ms < t || now_ms - t > self.stale_after_ms {
                 self.samples.clear();
             }
         }
@@ -221,6 +223,15 @@ mod tests {
         fast.on_time_update(0, 0);
         fast.on_time_update(1000, 25);
         assert_eq!(fast.tps(1000), Some(20.0));
+        // A paused world (no updates for a minute) does not read as lag afterwards.
+        let mut paused = TpsEstimator::default();
+        for i in 0..5u64 {
+            paused.on_time_update(i * 1000, (i * 20) as i64);
+        }
+        paused.on_time_update(64_000, 100);
+        assert_eq!(paused.tps(64_000), None, "one update since the pause");
+        paused.on_time_update(65_000, 120);
+        assert_eq!(paused.tps(65_000), Some(20.0));
     }
 
     #[test]
