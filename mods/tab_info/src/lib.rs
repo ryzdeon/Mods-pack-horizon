@@ -100,9 +100,9 @@ impl Hooks for Mod {
         if event.layer != TAB_LAYER {
             return Flow::Continue;
         }
-        // As vanilla: only while playing. A release made with a screen open or the window in the
-        // background is not reported, so the key counts as let go there.
-        if !host.playing() || !host.window_focused() {
+        // As vanilla: only while playing. A release made with a screen open is not reported, so
+        // the key counts as let go there.
+        if !host.playing() {
             self.list_key_held.store(false, Ordering::Relaxed);
             return Flow::Continue;
         }
