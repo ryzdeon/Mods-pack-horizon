@@ -5,13 +5,18 @@
 //! * Exhaustion is a thin bar above the food row (the client only knows it in single player).
 //! * Food tooltips get a line with the hunger and saturation they restore.
 //!
+//! Nothing is drawn when vanilla hides the food row: in creative and spectator mode, under F1,
+//! and on a ridden animal whose hearts replace the food row.
+//!
 //! Client-side only: nothing is sent to the server, so it works on any server.
 //! The maths live in the `hp-food` core crate (core/food).
 
 use hp_food::{exhaustion_fraction, flash_alpha, hunger_icons, tooltip_values, Fill, FoodState, FoodValues, ICONS};
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use mod_api::{
-    self, ClientHost, GuiLayer, GuiLayerDrawEvent, GuiLayerPlacement, Hand, Hooks, ItemKey, ItemStack,
-    ItemTooltipEvent, LivingRef, RegisterGuiLayersEvent, RegistrationContext, Tag, Text,
+    self, ClientHost, GuiDraw, GuiLayer, GuiLayerDrawEvent, GuiLayerPlacement, Hand, HealthHudEvent, Hooks,
+    ItemKey, ItemStack, ItemTooltipEvent, LivingRef, RegisterGuiLayersEvent, RegistrationContext, Tag, Text,
 };
 
 const LAYER: &str = "food_hud:overlay";
@@ -21,14 +26,46 @@ const FOOD_COMPONENT: &str = "minecraft:food";
 const ICON: f32 = 9.0;
 const STEP: f32 = 8.0;
 
+/// Edge pixels of the hunger icon's silhouette, as `(row, first column, length)` runs in its
+/// 9x9 grid. Painted gold, they turn the icon's dark outline into the saturation outline.
+const OUTLINE: [(u8, u8, u8); 16] = [
+    (0, 2, 2),
+    (1, 1, 1),
+    (1, 4, 1),
+    (2, 0, 1),
+    (2, 5, 1),
+    (3, 0, 1),
+    (3, 6, 1),
+    (4, 1, 1),
+    (4, 6, 1),
+    (5, 2, 1),
+    (5, 6, 1),
+    (6, 3, 3),
+    (6, 7, 2),
+    (7, 6, 1),
+    (7, 8, 1),
+    (8, 6, 2),
+];
+
+const SATURATION_GOLD: u32 = 0xFFFF_D700;
+
 struct Mod {
     /// Start of the mod's own clock, for the flashing preview.
     started: std::time::Instant,
+    /// Set when vanilla laid out the health and food rows: it does not in creative or spectator
+    /// mode, nor under F1.
+    food_row_shown: AtomicBool,
+    /// The food row is drawn with the Hunger effect's icons.
+    hunger_effect: AtomicBool,
 }
 
 impl Default for Mod {
     fn default() -> Self {
-        Mod { started: std::time::Instant::now() }
+        Mod {
+            started: std::time::Instant::now(),
+            food_row_shown: AtomicBool::new(false),
+            hunger_effect: AtomicBool::new(false),
+        }
     }
 }
 
@@ -73,6 +110,19 @@ fn with_alpha(argb: u32, alpha: f32) -> u32 {
     (a << 24) | (argb & 0x00FF_FFFF)
 }
 
+/// The part of the saturation outline that lies in the icon's `len` rightmost columns
+/// (vanilla fills a half icon from the right too).
+fn draw_outline(draw: &mut dyn mod_api::DrawContext, x: f32, y: f32, len: u8, argb: u32) {
+    let start = 9u8.saturating_sub(len);
+    for &(row, col, run) in &OUTLINE {
+        let first = col.max(start);
+        let end = col + run;
+        if first < end {
+            draw.fill([x + f32::from(first), y + f32::from(row), f32::from(end - first), 1.0], argb);
+        }
+    }
+}
+
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
     fn register_gui_layers(&self, _context: &RegistrationContext, event: &mut RegisterGuiLayersEvent<'_>) {
@@ -86,6 +136,11 @@ impl Hooks for Mod {
         if event.layer != LAYER {
             return;
         }
+        // Vanilla laid out its food row since the last frame: if not, there is nothing to draw on.
+        if !self.food_row_shown.swap(false, Ordering::Relaxed) {
+            return;
+        }
+        let hunger_effect = self.hunger_effect.load(Ordering::Relaxed);
         let Some(player) = host.local_player() else { return };
         let Some(food) = player.food(host) else { return };
         let now = FoodState { food: food.level, saturation: food.saturation, exhaustion: food.exhaustion };
@@ -114,27 +169,40 @@ impl Hooks for Mod {
             let (x, y) = icon_pos(w, h, i);
             // Hunger preview: icons the held food would fill, flashing.
             if held.is_some() && icon.preview != icon.food {
-                let colour = match icon.preview {
-                    Fill::Full => 0xFFFF_B030,
-                    Fill::Half => 0xFFE0_9020,
-                    Fill::Empty => 0,
+                // Vanilla's own icon, fading in and out; a plain shape if the sprite is missing.
+                let sprite = match (icon.preview, hunger_effect) {
+                    (Fill::Full, false) => Some("gui/sprites/hud/food_full"),
+                    (Fill::Half, false) => Some("gui/sprites/hud/food_half"),
+                    (Fill::Full, true) => Some("gui/sprites/hud/food_full_hunger"),
+                    (Fill::Half, true) => Some("gui/sprites/hud/food_half_hunger"),
+                    (Fill::Empty, _) => None,
                 };
-                if colour != 0 {
-                    let width = if icon.preview == Fill::Half { ICON / 2.0 } else { ICON };
-                    let left = if icon.preview == Fill::Half { x + ICON / 2.0 } else { x };
-                    draw.fill([left + 1.0, y + 1.0, width - 2.0, ICON - 2.0], with_alpha(colour, pulse));
+                if let Some(name) = sprite {
+                    let tint = with_alpha(0xFFFF_FFFF, pulse);
+                    if !draw.sprite(name, [0.0, 0.0, ICON, ICON], [x, y, ICON, ICON], Some(tint)) {
+                        let half = icon.preview == Fill::Half;
+                        let width = if half { ICON / 2.0 } else { ICON };
+                        let left = if half { x + ICON / 2.0 } else { x };
+                        draw.fill([left + 1.0, y + 1.0, width - 2.0, ICON - 2.0], with_alpha(0xFFFF_B030, pulse));
+                    }
                 }
             }
-            // Saturation: a golden outline whose length follows the saturation in this icon.
+            // Saturation: the icon's outline turns gold, over as many columns as this icon holds.
             let sat = if held.is_some() { icon.saturation_preview.max(icon.saturation) } else { icon.saturation };
             if sat > 0.0 {
                 let alpha = if held.is_some() && icon.saturation_preview > icon.saturation { pulse } else { 1.0 };
-                let colour = with_alpha(0xFFFF_D700, alpha);
-                let len = (ICON * sat).round();
-                draw.fill([x + ICON - len, y + ICON - 1.0, len, 1.0], colour);
-                draw.fill([x + ICON - len, y, len, 1.0], colour);
+                let len = (ICON * sat.min(1.0)).round() as u8;
+                draw_outline(draw, x, y, len, with_alpha(SATURATION_GOLD, alpha));
             }
         }
+    }
+
+    fn health_hud(&self, _host: &mut dyn ClientHost, event: &mut HealthHudEvent<'_>) -> Option<Vec<GuiDraw>> {
+        // A ridden animal's hearts take the food row's place.
+        self.food_row_shown.store(event.inputs.vehicle_hearts == 0, Ordering::Relaxed);
+        self.hunger_effect.store(event.inputs.hunger, Ordering::Relaxed);
+        // Vanilla draws its rows as usual.
+        None
     }
 
     fn item_tooltip(&self, host: &dyn ClientHost, event: &mut ItemTooltipEvent<'_>) {
