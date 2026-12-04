@@ -6,7 +6,8 @@
 //!
 //! Settings: `config/hud_clock-client.toml` (corner, 12/24 h, seconds, background), written
 //! with its defaults when missing; saved changes apply in game within a second.
-//! Hidden with the rest of the HUD (F1). Client-side only; reads nothing but the system clock
+//! Hidden with the rest of the HUD (F1) and while F3 takes its corner. It is placed with
+//! Horizon's corner widgets, after the minimap and the others in its corner. Client-side only; reads nothing but the system clock
 //! and time zone, writes nothing but its settings file.
 
 use std::sync::Mutex;
@@ -14,15 +15,13 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use hp_clock::{parse_config, slots, ClockConfig, Corner, LocalTime, Slot, DEFAULT_CONFIG};
 use mod_api::{
-    self, ClientHost, Config, ConfigKind, ConfigLoadingEvent, ConfigReloadingEvent, GuiLayer, GuiLayerDrawEvent,
-    GuiLayerPlacement, Hooks, HostSide, RegisterConfigsEvent, RegisterGuiLayersEvent, RegistrationContext,
+    self, ClientHost, Config, ConfigKind, ConfigLoadingEvent, ConfigReloadingEvent, Hooks, HostSide,
+    RegisterConfigsEvent, RenderGuiPostEvent,
 };
 
 const MOD_ID: &str = "hud_clock";
-const LAYER: &str = "hud_clock:clock";
 
-/// Space between the box and the screen's edge, and between the box and the text.
-const MARGIN: f32 = 2.0;
+/// Space between the box and the text.
 const PAD: f32 = 2.0;
 /// Line height of the font.
 const TEXT_H: f32 = 8.0;
@@ -97,24 +96,24 @@ impl Hooks for Mod {
         self.load_config(&event.config.mod_id, &event.config.text);
     }
 
-    fn register_gui_layers(&self, _context: &RegistrationContext, event: &mut RegisterGuiLayersEvent<'_>) {
-        // Above everything vanilla draws, the tab list included.
-        event.layers.push(GuiLayer { id: LAYER.to_owned(), placement: GuiLayerPlacement::AboveAll });
-    }
-
-    fn gui_layer_draw(&self, _host: &dyn ClientHost, event: &mut GuiLayerDrawEvent<'_>) {
-        if event.layer != LAYER {
-            return;
-        }
+    /// Drawn with Horizon's corner widgets: the box takes its place in its corner after what is
+    /// already there (the minimap, Horizon's FPS…), so they never overlap.
+    fn render_gui_post(&self, host: &dyn ClientHost, event: &mut RenderGuiPostEvent<'_>) {
         let Some(cfg) = self.config.lock().ok().map(|c| *c) else { return };
-        if !cfg.enabled {
+        let corner = match cfg.corner {
+            Corner::TopLeft => mod_api::Corner::TopLeft,
+            Corner::TopRight => mod_api::Corner::TopRight,
+            Corner::BottomLeft => mod_api::Corner::BottomLeft,
+            Corner::BottomRight => mod_api::Corner::BottomRight,
+        };
+        // F3 takes the top corners while it is open.
+        if !cfg.enabled || !host.native_corner_shown(corner) {
             return;
         }
         let Some(time) = self.now() else { return };
         let (slots, count, pm) = slots(time, &cfg);
 
         let draw = &mut *event.draw;
-        let [w, h] = draw.size();
         // Slot widths from the font in use (a resource pack can change it).
         let digit_w = DIGITS.iter().map(|d| draw.text_width(d)).fold(0.0, f32::max);
         let colon_w = draw.text_width(":");
@@ -124,14 +123,7 @@ impl Hooks for Mod {
 
         let box_w = text_w + 2.0 * PAD;
         let box_h = TEXT_H + 2.0 * PAD;
-        let x = match cfg.corner {
-            Corner::TopLeft | Corner::BottomLeft => MARGIN,
-            Corner::TopRight | Corner::BottomRight => w - box_w - MARGIN,
-        };
-        let y = match cfg.corner {
-            Corner::TopLeft | Corner::TopRight => MARGIN,
-            Corner::BottomLeft | Corner::BottomRight => h - box_h - MARGIN,
-        };
+        let (x, y) = event.corners.place(corner, box_w, box_h);
         if cfg.background {
             draw.fill([x, y, box_w, box_h], BACKGROUND);
         }
