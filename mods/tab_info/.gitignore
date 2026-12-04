@@ -1,0 +1,4 @@
+/target
+/.horizon/sdk/
+# No registry dependency: no lock needed.
+Cargo.lock

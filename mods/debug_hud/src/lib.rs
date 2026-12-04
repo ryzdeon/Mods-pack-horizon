@@ -2,7 +2,7 @@
 //!
 //! Horizon lets a mod add entries to the F3 screen, not replace it. This mod adds two
 //! entries, each switched on or off in vanilla's debug options like vanilla's own entries:
-//! * `debug_hud:coordinates` (position group): XYZ, block, chunk, facing;
+//! * `debug_hud:coordinates` (position group): FPS (coloured), XYZ, block, chunk, facing;
 //! * `debug_hud:world` (position group): dimension, biome, in-game time and day.
 //! Turn vanilla's verbose entries off in the debug options for a short, readable screen.
 //!
@@ -46,6 +46,11 @@ impl Hooks for Mod {
         let block = [x.floor() as i64, y.floor() as i64, z.floor() as i64];
 
         if event.id == COORDINATES {
+            if let Some(stats) = host.client_session().client_frame_stats() {
+                let fps = stats.fps.round() as u32;
+                let colour = if fps >= 60 { "§a" } else if fps >= 30 { "§e" } else { "§c" };
+                event.lines.push(format!("{LABEL_POS}FPS: {colour}{fps}"));
+            }
             event.lines.push(line(LABEL_POS, "XYZ", &format!("{x:.3} / {y:.3} / {z:.3}")));
             event.lines.push(line(LABEL_POS, "Block", &format!("{} {} {}", block[0], block[1], block[2])));
             event.lines.push(line(
