@@ -5,8 +5,19 @@
 //! file's footer (`CET-1CEST,M3.5.0,M10.5.0/3`) for dates after the last listed change.
 //! Rules of the `Jn` and `n` forms are not supported: the standard offset is used then.
 //! On systems without TZif files (Windows), [`system_utc_offset`] answers 0 (UTC).
+//!
+//! Shared by the chat timestamps (`hp-chat`) and the HUD clock.
 
-use crate::timestamp::LocalTime;
+/// A local time of day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalTime {
+    /// Hour, 0–23.
+    pub hour: u8,
+    /// Minute, 0–59.
+    pub minute: u8,
+    /// Second, 0–59.
+    pub second: u8,
+}
 
 fn be_u32(b: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_be_bytes(b.get(at..at + 4)?.try_into().ok()?))

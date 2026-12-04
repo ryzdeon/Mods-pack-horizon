@@ -6,16 +6,7 @@
 
 use std::fmt::Write;
 
-/// A local time of day.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LocalTime {
-    /// Hour, 0–23.
-    pub hour: u8,
-    /// Minute, 0–59.
-    pub minute: u8,
-    /// Second, 0–59.
-    pub second: u8,
-}
+pub use hp_localtime::LocalTime;
 
 /// A parsed pattern, to format many messages without re-parsing.
 #[derive(Debug, Clone, PartialEq, Eq)]

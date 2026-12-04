@@ -167,7 +167,15 @@ dependencies = [
 name = "hp-chat"
 version = "0.1.0"
 dependencies = [
+ "hp-localtime",
  "regex",
+]
+
+[[package]]
+name = "hp-clock"
+version = "0.1.0"
+dependencies = [
+ "hp-localtime",
 ]
 
 [[package]]
@@ -203,6 +211,10 @@ dependencies = [
 
 [[package]]
 name = "hp-food"
+version = "0.1.0"
+
+[[package]]
+name = "hp-localtime"
 version = "0.1.0"
 
 [[package]]

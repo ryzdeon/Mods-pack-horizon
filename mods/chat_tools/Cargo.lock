@@ -15,8 +15,13 @@ dependencies = [
 name = "hp-chat"
 version = "0.1.0"
 dependencies = [
+ "hp-localtime",
  "regex",
 ]
+
+[[package]]
+name = "hp-localtime"
+version = "0.1.0"
 
 [[package]]
 name = "memchr"

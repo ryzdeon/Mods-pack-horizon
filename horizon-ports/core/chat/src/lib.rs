@@ -11,7 +11,7 @@
 
 pub mod filter;
 pub mod history;
-pub mod localtime;
+pub use hp_localtime as localtime;
 pub mod mention;
 pub mod timestamp;
 

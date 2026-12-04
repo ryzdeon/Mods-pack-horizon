@@ -1,0 +1,9 @@
+[package]
+name = "hp-localtime"
+version = "0.1.0"
+description = "Local time of day from the system time zone (TZif), without dependencies"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+

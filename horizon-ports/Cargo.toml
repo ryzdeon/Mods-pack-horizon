@@ -5,6 +5,8 @@ members = [
     "core/voice-proto",
     "core/emote-proto",
     "core/food",
+    "core/localtime",
+    "core/clock",
     "core/chat",
     "core/waypoints",
     "core/props",

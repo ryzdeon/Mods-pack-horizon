@@ -8,5 +8,6 @@ license = "MIT"
 publish = false
 
 [dependencies]
+hp-localtime = { path = "../localtime" }
 regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
 
