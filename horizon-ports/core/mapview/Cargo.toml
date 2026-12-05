@@ -1,0 +1,11 @@
+[package]
+name = "hp-mapview"
+version = "0.1.0"
+description = "Map tiles from block map colours and heights, rendered into RGBA views, saved as region files"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

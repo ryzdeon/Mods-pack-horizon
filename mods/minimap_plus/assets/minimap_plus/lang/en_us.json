@@ -1,8 +1,8 @@
 {
   "key.categories.minimap_plus": "Minimap Plus",
-  "key.minimap_plus.toggle": "Show or hide the minimap",
-  "key.minimap_plus.zoom_in": "Minimap: zoom in",
-  "key.minimap_plus.zoom_out": "Minimap: zoom out",
+  "key.minimap_plus.world_map": "Open the world map",
+  "key.minimap_plus.zoom": "Minimap zoom",
   "key.minimap_plus.add_waypoint": "Add a waypoint here",
-  "key.minimap_plus.remove_waypoint": "Remove the nearest waypoint"
+  "key.minimap_plus.remove_waypoint": "Remove the nearest waypoint",
+  "key.minimap_plus.toggle": "Show or hide the minimap"
 }

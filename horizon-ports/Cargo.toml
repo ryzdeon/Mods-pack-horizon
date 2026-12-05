@@ -11,6 +11,7 @@ members = [
     "core/chat-heads",
     "core/chat",
     "core/waypoints",
+    "core/mapview",
     "core/props",
     "core/ctm",
     "core/sky",

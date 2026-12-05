@@ -226,6 +226,10 @@ name = "hp-localtime"
 version = "0.1.0"
 
 [[package]]
+name = "hp-mapview"
+version = "0.1.0"
+
+[[package]]
 name = "hp-netbuf"
 version = "0.1.0"
 

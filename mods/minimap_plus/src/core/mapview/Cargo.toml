@@ -1,0 +1,9 @@
+[package]
+name = "hp-mapview-minimap-plus"
+version = "0.1.0"
+description = "Map tiles from block map colours and heights, rendered into RGBA views, saved as region files"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+
