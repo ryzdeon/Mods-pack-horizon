@@ -76,7 +76,8 @@ const WORLD_ZOOM: (f64, f64) = (0.25, 16.0);
 
 const KEYS: [(&str, &str); 6] = [
     ("world_map", "key.keyboard.comma"),
-    ("zoom", "key.keyboard.c"),
+    // Unbound by default: C is the camera zoom (Horizon's own). Set in Controls, or in the menu.
+    ("zoom", "key.keyboard.unknown"),
     ("add_waypoint", "key.keyboard.k"),
     ("remove_waypoint", "key.keyboard.n"),
     ("toggle", "key.keyboard.unknown"),
@@ -87,8 +88,8 @@ const SETTINGS_FILE: &str = "minimap_plus-client.toml";
 
 const DEFAULT_CONFIG: &str = "\
 # Minimap Plus (minimap_plus). Saved changes apply in game within a second.
-# Keys are in Options > Controls: , world map, Y menu (waypoints and these settings), C zoom,
-# K add a waypoint, N remove the nearest.
+# Keys are in Options > Controls: , world map, Y menu (waypoints and these settings),
+# K add a waypoint, N remove the nearest; the minimap zoom key is unbound by default.
 # Waypoints are in config/minimap_plus/<world>.toml.
 
 # Show the minimap: true or false.
@@ -417,8 +418,9 @@ enum Opt {
     Pick(&'static str, &'static str, &'static [(&'static str, &'static str)]),
 }
 
-const OPTIONS: [Opt; 29] = [
+const OPTIONS: [Opt; 30] = [
     Opt::Flag("enabled", "Minimap"),
+    Opt::Pick("zoom", "Zoom", &[("0", "x0.5"), ("1", "x1"), ("2", "x2"), ("3", "x3"), ("4", "x4"), ("5", "x6")]),
     Opt::Pick("corner", "Coin", &[("top_left", "haut gauche"), ("top_right", "haut droite"), ("bottom_left", "bas gauche"), ("bottom_right", "bas droite")]),
     Opt::Pick("size", "Taille", &[("48", "48"), ("64", "64"), ("80", "80"), ("96", "96"), ("128", "128")]),
     Opt::Flag("rotate", "Tourne avec toi"),
