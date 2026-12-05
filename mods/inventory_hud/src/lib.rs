@@ -1,9 +1,11 @@
 //! Inventory HUD: armour and held items with their durability, beside the hotbar
 //! (InventoryHUD+-like).
 //!
-//! One row per worn armour piece and per held item that wears out: its icon and what is
-//! left of its durability, green, then yellow under half, red under a quarter. Holding a bow
-//! or a crossbow adds a row with the arrows in the inventory.
+//! Each slot has its own fixed row, empty or not: head, chest, legs, feet, main hand, off
+//! hand. A row shows the item's icon and what is left of its durability, green, then yellow
+//! under half, red under a quarter. Holding a bow or a crossbow adds a row with the arrows in
+//! the inventory, on the far side, so the other rows never move. The icons stay in one
+//! column whatever the numbers' width.
 //!
 //! The items are read once per tick (20 times a second), not every frame, and the rows reuse
 //! their buffers, so drawing allocates nothing.
@@ -25,7 +27,17 @@ const LAYER: &str = "inventory_hud:items";
 const MAX_DAMAGE: &str = "minecraft:max_damage";
 const ROW: f32 = 17.0;
 const ICON: f32 = 16.0;
-const ARMOUR: [EquipmentSlot; 4] = [EquipmentSlot::Head, EquipmentSlot::Chest, EquipmentSlot::Legs, EquipmentSlot::Feet];
+/// The slots, one fixed row each, from the top.
+const SLOTS: [EquipmentSlot; 6] = [
+    EquipmentSlot::Head,
+    EquipmentSlot::Chest,
+    EquipmentSlot::Legs,
+    EquipmentSlot::Feet,
+    EquipmentSlot::MainHand,
+    EquipmentSlot::OffHand,
+];
+/// The arrows' row, after the slots'.
+const ARROWS: usize = SLOTS.len();
 
 const DEFAULT_CONFIG: &str = "\
 # Inventory HUD (inventory_hud). Saved changes apply in game within a second.
@@ -176,24 +188,25 @@ fn durability_colour(left: u32, max: u32) -> u32 {
 
 struct State {
     keys: Option<Keys>,
-    rows: Vec<Row>,
-    used: usize,
-    /// Vanilla draws the off-hand slot left of the hotbar when it holds something.
-    off_hand: bool,
+    /// One row per slot, then the arrows' row.
+    rows: [Row; SLOTS.len() + 1],
+    /// Anything to show at all.
+    any: bool,
 }
 
 impl State {
-    /// The next row, reusing its buffer.
-    fn next_row(&mut self) -> &mut Row {
-        if self.used == self.rows.len() {
-            self.rows.push(Row { stack: None, text: [0; 16], len: 0, colour: 0xFFFF_FFFF });
+    fn clear(&mut self) {
+        for row in &mut self.rows {
+            row.stack = None;
+            row.len = 0;
+            row.colour = 0xFFFF_FFFF;
         }
-        let row = &mut self.rows[self.used];
-        self.used += 1;
-        row.len = 0;
-        row.colour = 0xFFFF_FFFF;
-        row
+        self.any = false;
     }
+}
+
+fn empty_row() -> Row {
+    Row { stack: None, text: [0; 16], len: 0, colour: 0xFFFF_FFFF }
 }
 
 struct Mod {
@@ -205,7 +218,7 @@ impl Default for Mod {
     fn default() -> Self {
         Mod {
             settings: Mutex::new(Settings::default()),
-            state: Mutex::new(State { keys: None, rows: Vec::new(), used: 0, off_hand: false }),
+            state: Mutex::new(State { keys: None, rows: std::array::from_fn(|_| empty_row()), any: false }),
         }
     }
 }
@@ -222,26 +235,26 @@ impl Mod {
     /// Reads the items into the rows.
     fn refresh(&self, host: &dyn ClientHost, settings: Settings) {
         let Ok(mut state) = self.state.lock() else { return };
-        state.used = 0;
+        state.clear();
         let Some(player) = host.local_player() else { return };
         if state.keys.is_none() {
             state.keys = Some(Keys::new(host));
         }
         let living = LivingRef::new(player.entity());
-        state.off_hand = living.equipment(host, EquipmentSlot::OffHand).is_some_and(|s| s.count() > 0);
         let mut holds_bow = false;
-        let slots = ARMOUR.iter().map(|s| (*s, true)).chain([(EquipmentSlot::MainHand, false), (EquipmentSlot::OffHand, false)]);
-        for (slot, armour) in slots {
-            let Some(stack) = living.equipment(host, slot).filter(|s| s.count() > 0) else { continue };
+        for (i, slot) in SLOTS.iter().enumerate() {
+            let Some(stack) = living.equipment(host, *slot).filter(|s| s.count() > 0) else { continue };
+            let held = i >= 4;
             if let Some(keys) = state.keys.as_ref() {
                 let item = Some(stack.item());
-                holds_bow |= !armour && (item == keys.bow || item == keys.crossbow);
+                holds_bow |= held && (item == keys.bow || item == keys.crossbow);
             }
             let max = max_damage(host, &stack);
-            if max.is_none() && (armour || !settings.show_all_held) {
+            // Held items that do not wear out: shown only when asked (the row stays either way).
+            if max.is_none() && held && !settings.show_all_held {
                 continue;
             }
-            let row = state.next_row();
+            let row = &mut state.rows[i];
             match max {
                 Some(max) => {
                     let left = max.saturating_sub(stack.damage());
@@ -258,6 +271,7 @@ impl Mod {
                 None => {}
             }
             row.stack = Some(stack);
+            state.any = true;
         }
         if holds_bow && settings.show_arrows {
             let arrows = state.keys.as_ref().map(|k| k.arrows).unwrap_or_default();
@@ -272,7 +286,7 @@ impl Mod {
                 }
             }
             if let Some(arrow) = shown {
-                let row = state.next_row();
+                let row = &mut state.rows[ARROWS];
                 let _ = write!(row, "{total}");
                 row.stack = Some(arrow);
             }
@@ -312,33 +326,39 @@ impl Hooks for Mod {
         }
         let settings = self.settings.lock().map(|s| *s).unwrap_or_default();
         let Ok(state) = self.state.lock() else { return };
-        let rows = &state.rows[..state.used];
-        if rows.is_empty() {
+        if !state.any {
             return;
         }
         let draw = &mut *event.draw;
         let [w, h] = draw.size();
-        let text_w = rows.iter().map(|r| draw.text_width(r.text())).fold(0.0, f32::max);
-        let block_w = ICON + 2.0 + text_w;
-        let block_h = rows.len() as f32 * ROW;
-        let (x, y) = match settings.position {
-            // Left of the hotbar (182 wide, centred), bottom-aligned with it, and left of
-            // vanilla's off-hand slot (29 wide) when that slot shows.
-            Position::HotbarLeft => {
-                let off_hand = if state.off_hand { 29.0 } else { 0.0 };
-                (w / 2.0 - 91.0 - off_hand - 6.0 - block_w, h - block_h - 2.0)
-            }
-            Position::TopLeft => (2.0, 2.0),
-            Position::TopRight => (w - block_w - 2.0, 2.0),
-            Position::BottomLeft => (2.0, h - block_h - 2.0),
-            Position::BottomRight => (w - block_w - 2.0, h - block_h - 2.0),
+        let slots_h = SLOTS.len() as f32 * ROW;
+        // Icons in one column; the numbers on the side away from the screen's edge (toward the
+        // edge for the hotbar's side, which has room only to its left).
+        let (icon_x, text_left, top) = match settings.position {
+            // Left of the hotbar (182 wide, centred) and of vanilla's off-hand slot (29 wide),
+            // bottom-aligned with it: numbers to the icons' left.
+            Position::HotbarLeft => (w / 2.0 - 91.0 - 29.0 - 4.0 - ICON, true, h - slots_h - 2.0),
+            Position::TopLeft => (2.0, false, 2.0),
+            Position::TopRight => (w - ICON - 2.0, true, 2.0),
+            Position::BottomLeft => (2.0, false, h - slots_h - 2.0),
+            Position::BottomRight => (w - ICON - 2.0, true, h - slots_h - 2.0),
         };
-        for (i, row) in rows.iter().enumerate() {
-            let ry = y + i as f32 * ROW;
-            if let Some(stack) = &row.stack {
-                draw.gui_draw_item_with(stack, [x, ry], Some(""));
+        let bottom_anchored = top > h / 2.0;
+        for (i, row) in state.rows.iter().enumerate() {
+            // The arrows' row goes on the free side: above a bottom column, below a top one.
+            let ry = if i == ARROWS {
+                if bottom_anchored { top - ROW } else { top + slots_h }
+            } else {
+                top + i as f32 * ROW
+            };
+            let Some(stack) = &row.stack else { continue };
+            draw.gui_draw_item_with(stack, [icon_x, ry], Some(""));
+            let text = row.text();
+            if text.is_empty() {
+                continue;
             }
-            draw.text(row.text(), [x + ICON + 2.0, ry + 4.0], row.colour, true);
+            let tx = if text_left { icon_x - 2.0 - draw.text_width(text) } else { icon_x + ICON + 2.0 };
+            draw.text(text, [tx, ry + 4.0], row.colour, true);
         }
     }
 }
