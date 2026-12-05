@@ -178,6 +178,8 @@ struct State {
     keys: Option<Keys>,
     rows: Vec<Row>,
     used: usize,
+    /// Vanilla draws the off-hand slot left of the hotbar when it holds something.
+    off_hand: bool,
 }
 
 impl State {
@@ -203,7 +205,7 @@ impl Default for Mod {
     fn default() -> Self {
         Mod {
             settings: Mutex::new(Settings::default()),
-            state: Mutex::new(State { keys: None, rows: Vec::new(), used: 0 }),
+            state: Mutex::new(State { keys: None, rows: Vec::new(), used: 0, off_hand: false }),
         }
     }
 }
@@ -226,6 +228,7 @@ impl Mod {
             state.keys = Some(Keys::new(host));
         }
         let living = LivingRef::new(player.entity());
+        state.off_hand = living.equipment(host, EquipmentSlot::OffHand).is_some_and(|s| s.count() > 0);
         let mut holds_bow = false;
         let slots = ARMOUR.iter().map(|s| (*s, true)).chain([(EquipmentSlot::MainHand, false), (EquipmentSlot::OffHand, false)]);
         for (slot, armour) in slots {
@@ -319,8 +322,12 @@ impl Hooks for Mod {
         let block_w = ICON + 2.0 + text_w;
         let block_h = rows.len() as f32 * ROW;
         let (x, y) = match settings.position {
-            // Left of the hotbar (182 wide, centred), bottom-aligned with it.
-            Position::HotbarLeft => (w / 2.0 - 91.0 - 6.0 - block_w, h - block_h - 2.0),
+            // Left of the hotbar (182 wide, centred), bottom-aligned with it, and left of
+            // vanilla's off-hand slot (29 wide) when that slot shows.
+            Position::HotbarLeft => {
+                let off_hand = if state.off_hand { 29.0 } else { 0.0 };
+                (w / 2.0 - 91.0 - off_hand - 6.0 - block_w, h - block_h - 2.0)
+            }
             Position::TopLeft => (2.0, 2.0),
             Position::TopRight => (w - block_w - 2.0, 2.0),
             Position::BottomLeft => (2.0, h - block_h - 2.0),
