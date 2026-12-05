@@ -21,7 +21,7 @@ Légende : ✅ fait · 🟡 fait, pas encore vérifié en jeu · 🔶 partiel / 
 | 11 | JEI | `recipes_plus` | `screen_render_post`, `screen_mouse_*`, `recipes_received` | 🔶 | Très gros (liste d'objets, recherche, écrans de recettes) |
 | 12 | Xaero's Minimap | `minimap_plus` | `client_surface_heights`, `block_states().map_color`, `mod_image`, `render_gui_post`, `minimap` (place réservée), `register_key_mapping`, `config_files`, `data_files` ; cœurs `mapview`, `waypoints` | ✅ | Vérifié en jeu : minimap dessinée par le mod (relief, cadre, flèche, N/S/E/O), terrain exploré gardé par monde et dimension, waypoints (K, N), zoom (C) |
 | 13 | Xaero's World Map | dans `minimap_plus` | `mod_screen_open`, `screen_render_post`, `screen_mouse_*` | ✅ | Vérifié en jeu : touche Y, glisser, molette, clic droit pour un waypoint. Un seul mod, car l'image partagée `mod_image` n'a qu'un emplacement pour tous les mods |
-| 14 | XaeroPlus | dans `minimap_plus` | comme 12 et 13 | 🔶 | Les ajouts de XaeroPlus (nouveaux chunks, recherche de waypoints) restent à faire sur cette base |
+| 14 | XaeroPlus | dans `minimap_plus` | `entities_in`, `client_biome`, `day_time`, `brightness`, `render_level_stage` (faisceaux) | ✅ | Vérifié en jeu : coordonnées Nether/Overworld, biome, radar (joueurs, monstres, animaux, objets), faisceaux de waypoints, grilles. Pas fait : surlignage des nouveaux chunks (demande de suivre les paquets de chunks) |
 | 15 | Continuity | `connected_textures` | `add_section_geometry` ou `register_block_state_models` ; cœur `ctm` | 🔶 | Gros ; indices de tuiles OptiFine à finir |
 | 16 | Skyboxify | `custom_sky` | (`render_level_stage` AfterSky, `pipeline_quads` ; cœur `sky`) | ⛔ | Les quads texturés n'acceptent que les sprites des atlas de blocs et d'objets ; voir `BLOCKERS.md` |
 | 17 | Modern UI | `modern_ui` | `screen_transparent_background`, `apply_screen_blur`, `menu_blur_radius`, `render_tooltip_texture` | 🟡 | Partiel, compile : fond flouté et voile léger, infobulles modernes ; pas les widgets |
@@ -41,4 +41,4 @@ Légende : ✅ fait · 🟡 fait, pas encore vérifié en jeu · 🔶 partiel / 
 ## Ordre de la suite
 
 1. Vérifier en jeu les mods 🟡 (2, 4, 7, 17 ; 5, 6 et 12 sont vus en jeu).
-2. Les 🔶 restants : emotes (18), XaeroPlus (14), CTM (15), JEI (11), animations (10).
+2. Les 🔶 restants : emotes (18), CTM (15), JEI (11), animations (10).
