@@ -59,14 +59,14 @@ const WORLD_ZOOM: (f64, f64) = (0.25, 16.0);
 const KEYS: [(&str, &str); 5] = [
     ("world_map", "key.keyboard.y"),
     ("zoom", "key.keyboard.c"),
-    ("add_waypoint", "key.keyboard.b"),
+    ("add_waypoint", "key.keyboard.k"),
     ("remove_waypoint", "key.keyboard.n"),
     ("toggle", "key.keyboard.unknown"),
 ];
 
 const DEFAULT_CONFIG: &str = "\
 # Minimap Plus (minimap_plus). Saved changes apply in game within a second.
-# Keys are in Options > Controls: Y world map, C zoom, B add a waypoint, N remove the nearest.
+# Keys are in Options > Controls: Y world map, C zoom, K add a waypoint, N remove the nearest.
 # Waypoints are in config/minimap_plus/<world>.toml.
 
 # Show the minimap: true or false.
