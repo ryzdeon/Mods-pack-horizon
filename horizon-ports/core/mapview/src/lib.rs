@@ -203,6 +203,8 @@ pub struct View {
     pub round: bool,
     /// Draw the outline.
     pub outline: bool,
+    /// Relief shading (slopes lighter or darker, water by depth); flat colours otherwise.
+    pub relief: bool,
 }
 
 impl View {
@@ -297,8 +299,13 @@ pub fn render(store: &TileStore, view: &View, w: usize, h: usize, out: &mut Vec<
             let rgba = match here.column(x, z) {
                 Some((color, height, depth)) => {
                     known += 1;
-                    let north = north_of.column(x, z - 1).map(|c| c.1);
-                    shaded(color, brightness(color, height, north, depth, x + z))
+                    let b = if view.relief {
+                        let north = north_of.column(x, z - 1).map(|c| c.1);
+                        brightness(color, height, north, depth, x + z)
+                    } else {
+                        1
+                    };
+                    shaded(color, b)
                 }
                 None => UNKNOWN,
             };
@@ -348,7 +355,7 @@ mod tests {
 
     #[test]
     fn view_maps_both_ways() {
-        let north_up = View { x: 100.0, z: 50.0, blocks_per_pixel: 2.0, rotate: false, yaw: 0.0, round: false, outline: false };
+        let north_up = View { x: 100.0, z: 50.0, blocks_per_pixel: 2.0, rotate: false, yaw: 0.0, round: false, outline: false, relief: true };
         // North (-z) is up, east (+x) is right.
         assert_eq!(north_up.to_pixel(100.0, 30.0, 64.0, 64.0), (32.0, 22.0));
         assert_eq!(north_up.to_pixel(110.0, 50.0, 64.0, 64.0), (37.0, 32.0));
@@ -366,7 +373,7 @@ mod tests {
     fn renders_known_ground_shaded_and_outlined() {
         let mut s = TileStore::new();
         s.put(0, 0, flat(1, 64));
-        let view = View { x: 8.0, z: 8.0, blocks_per_pixel: 1.0, rotate: false, yaw: 0.0, round: false, outline: true };
+        let view = View { x: 8.0, z: 8.0, blocks_per_pixel: 1.0, rotate: false, yaw: 0.0, round: false, outline: true, relief: true };
         let mut out = Vec::new();
         let known = render(&s, &view, 8, 8, &mut out);
         assert_eq!(known, 36, "the 6 x 6 inside the outline");

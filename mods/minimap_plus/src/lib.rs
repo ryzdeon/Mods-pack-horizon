@@ -15,6 +15,13 @@
 //!   where the player stands, another removes the nearest. A death point each time the player
 //!   dies; temporary points vanish when reached. Kept in `config/minimap_plus/<world>.toml`.
 //!
+//! * Options, as Xaero's and XaeroPlus give them (all in the settings file): relief shading,
+//!   opacity, frame, cardinal letters, chunk lines; lines under the minimap (coordinates, the
+//!   matching Nether or Overworld coordinates, biome, time of day, light level, facing); a
+//!   radar of players, monsters, animals and items, with names; waypoint names and beams of
+//!   light in the world; coordinate and chunk lines on the world map, the height under the
+//!   mouse, Space to centre on the player.
+//!
 //! The pictures are uploaded into the game's mod image slot (`mod_image`) only when they
 //! change, at most once a tick. Settings in `config/minimap_plus-client.toml`; keys in
 //! Controls. Client-side only: it shows what the client has loaded.
@@ -33,7 +40,8 @@ use mod_api::{
     Corner, EffectCategory, Flow, Heightmap, HostBlockStates, HostSide, Hooks, KeyConflictContext, KeyRegistration,
     LivingRef, Minimap, MinimapEvent, RegisterConfigsEvent, Registrar, RegistrationContext, RenderGuiPostEvent,
     ScreenKeyPressedPreEvent, ScreenMouseButtonPressedPreEvent, ScreenMouseDraggedPreEvent,
-    ScreenMouseScrolledPreEvent, ScreenRenderPostEvent,
+    ScreenMouseScrolledPreEvent, ScreenRenderPostEvent, RenderLevelStage, RenderLevelStageEvent, WorldDepth,
+    WorldLine,
 };
 
 const MOD_ID: &str = "minimap_plus";
@@ -93,11 +101,58 @@ rotate = false
 # Round map (true) or square (false).
 round = false
 
-# Show the coordinates under the map: true or false.
-coordinates = true
-
 # How many death points to keep (0: none).
 death_points = 3
+
+# ---- Look ----
+# Relief shading (slopes lighter or darker, water by depth): true or false (flat colours).
+relief = true
+# Map opacity, 0 to 255.
+opacity = 255
+# Dark frame around a square map: true or false.
+frame = true
+# N, S, E, W letters on the map: true or false.
+cardinal_letters = true
+# Chunk lines on the minimap (north-up only): true or false.
+chunk_grid = false
+
+# ---- Lines under the minimap ----
+coordinates = true
+# The matching Nether coordinates in the Overworld, and Overworld ones in the Nether.
+cross_dimension_coordinates = true
+biome = true
+# In-game time of day (HH:MM).
+game_time = false
+# Block light level where you stand.
+light_level = false
+# The direction you face (N, NE, E...).
+facing = false
+# Dark box behind the lines: true or false.
+info_background = true
+
+# ---- Radar: who is around, as dots on the maps ----
+radar_players = true
+radar_hostile = true
+radar_passive = false
+radar_items = false
+# Radar range in blocks (8 to 128).
+radar_range = 48
+# Player names next to their dot on the minimap (always on the world map).
+radar_names = false
+
+# ---- Waypoints ----
+# Waypoint names on the minimap (else their initials).
+waypoint_names = false
+# A beam of light at each waypoint in the world, seen through walls.
+waypoint_beams = true
+# Beams farther than this many blocks are not drawn.
+beam_distance = 512
+
+# ---- World map (Y) ----
+# Coordinate lines with their values.
+world_grid = true
+# Chunk lines when zoomed in.
+world_chunk_grid = true
 ";
 
 #[derive(Clone, Copy)]
@@ -108,8 +163,30 @@ struct Settings {
     zoom: usize,
     rotate: bool,
     round: bool,
-    coordinates: bool,
     death_points: usize,
+    relief: bool,
+    opacity: u32,
+    frame: bool,
+    cardinal_letters: bool,
+    chunk_grid: bool,
+    coordinates: bool,
+    cross_dimension_coordinates: bool,
+    biome: bool,
+    game_time: bool,
+    light_level: bool,
+    facing: bool,
+    info_background: bool,
+    radar_players: bool,
+    radar_hostile: bool,
+    radar_passive: bool,
+    radar_items: bool,
+    radar_range: f64,
+    radar_names: bool,
+    waypoint_names: bool,
+    waypoint_beams: bool,
+    beam_distance: f64,
+    world_grid: bool,
+    world_chunk_grid: bool,
 }
 
 impl Default for Settings {
@@ -121,8 +198,30 @@ impl Default for Settings {
             zoom: 1,
             rotate: false,
             round: false,
-            coordinates: true,
             death_points: 3,
+            relief: true,
+            opacity: 255,
+            frame: true,
+            cardinal_letters: true,
+            chunk_grid: false,
+            coordinates: true,
+            cross_dimension_coordinates: true,
+            biome: true,
+            game_time: false,
+            light_level: false,
+            facing: false,
+            info_background: true,
+            radar_players: true,
+            radar_hostile: true,
+            radar_passive: false,
+            radar_items: false,
+            radar_range: 48.0,
+            radar_names: false,
+            waypoint_names: false,
+            waypoint_beams: true,
+            beam_distance: 512.0,
+            world_grid: true,
+            world_chunk_grid: true,
         }
     }
 }
@@ -143,6 +242,28 @@ fn parse_settings(text: &str) -> Settings {
             "rotate" => s.rotate = flag(s.rotate),
             "round" => s.round = flag(s.round),
             "coordinates" => s.coordinates = flag(s.coordinates),
+            "relief" => s.relief = flag(s.relief),
+            "frame" => s.frame = flag(s.frame),
+            "cardinal_letters" => s.cardinal_letters = flag(s.cardinal_letters),
+            "chunk_grid" => s.chunk_grid = flag(s.chunk_grid),
+            "cross_dimension_coordinates" => s.cross_dimension_coordinates = flag(s.cross_dimension_coordinates),
+            "biome" => s.biome = flag(s.biome),
+            "game_time" => s.game_time = flag(s.game_time),
+            "light_level" => s.light_level = flag(s.light_level),
+            "facing" => s.facing = flag(s.facing),
+            "info_background" => s.info_background = flag(s.info_background),
+            "radar_players" => s.radar_players = flag(s.radar_players),
+            "radar_hostile" => s.radar_hostile = flag(s.radar_hostile),
+            "radar_passive" => s.radar_passive = flag(s.radar_passive),
+            "radar_items" => s.radar_items = flag(s.radar_items),
+            "radar_names" => s.radar_names = flag(s.radar_names),
+            "waypoint_names" => s.waypoint_names = flag(s.waypoint_names),
+            "waypoint_beams" => s.waypoint_beams = flag(s.waypoint_beams),
+            "world_grid" => s.world_grid = flag(s.world_grid),
+            "world_chunk_grid" => s.world_chunk_grid = flag(s.world_chunk_grid),
+            "opacity" => s.opacity = value.parse::<u32>().map_or(s.opacity, |n| n.min(255)),
+            "radar_range" => s.radar_range = value.parse::<f64>().map_or(s.radar_range, |n| n.clamp(8.0, 128.0)),
+            "beam_distance" => s.beam_distance = value.parse::<f64>().map_or(s.beam_distance, |n| n.clamp(16.0, 4096.0)),
             "size" => s.size = value.parse::<f32>().map_or(s.size, |n| n.clamp(16.0, 256.0)),
             "zoom" => s.zoom = value.parse::<usize>().map_or(s.zoom, |n| n.min(ZOOM_LEVELS.len() - 1)),
             "death_points" => s.death_points = value.parse::<usize>().map_or(s.death_points, |n| n.min(20)),
@@ -196,6 +317,63 @@ enum Image {
     WorldMap { view: View, w: usize, h: usize },
 }
 
+/// What a radar dot is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DotKind {
+    Player,
+    Hostile,
+    Passive,
+    Item,
+}
+
+impl DotKind {
+    fn colour(self) -> u32 {
+        match self {
+            DotKind::Player => 0xFFFF_FFFF,
+            DotKind::Hostile => 0xFFFF_4040,
+            DotKind::Passive => 0xFF60_E060,
+            DotKind::Item => 0xFFFF_E040,
+        }
+    }
+}
+
+/// Someone or something near the player, read every few ticks.
+struct Dot {
+    x: f64,
+    z: f64,
+    kind: DotKind,
+    name: Option<String>,
+}
+
+/// Monsters by id, for when the client does not know a type's category.
+const HOSTILE: [&str; 34] = [
+    "zombie", "husk", "drowned", "zombie_villager", "skeleton", "stray", "bogged", "wither_skeleton", "creeper",
+    "spider", "cave_spider", "enderman", "endermite", "silverfish", "witch", "slime", "magma_cube", "phantom",
+    "pillager", "vindicator", "evoker", "illusioner", "ravager", "vex", "blaze", "ghast", "guardian",
+    "elder_guardian", "shulker", "warden", "breeze", "piglin_brute", "zoglin", "hoglin",
+];
+
+/// `minecraft:plains` → `Plains`, through the game's translation when there is one.
+fn biome_name(host: &dyn ClientHost, id: &str) -> String {
+    let (ns, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    host.translate(&format!("biome.{ns}.{path}")).unwrap_or_else(|| {
+        path.split('_')
+            .map(|w| {
+                let mut c = w.chars();
+                c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default()
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    })
+}
+
+/// The eight-point direction for a Minecraft yaw.
+fn facing(yaw: f32) -> &'static str {
+    const NAMES: [&str; 8] = ["S", "SW", "W", "NW", "N", "NE", "E", "SE"];
+    let i = ((yaw.rem_euclid(360.0) + 22.5) / 45.0) as usize % 8;
+    NAMES[i]
+}
+
 /// The world map screen while it is open.
 struct WorldMap {
     centre: (f64, f64),
@@ -236,6 +414,11 @@ struct MapState {
     pixels: Vec<u8>,
     image: Image,
     world_map: Option<WorldMap>,
+    /// The radar's dots and the lines under the minimap, read every few ticks.
+    radar: Vec<Dot>,
+    info: Vec<String>,
+    /// The waypoint beams of this frame, reusing their buffer.
+    beams: Vec<WorldLine>,
 }
 
 impl MapState {
@@ -257,6 +440,7 @@ impl MapState {
             round: self.settings.round,
             // A square map's border is drawn around it; a round one needs its rim in the picture.
             outline: self.settings.round,
+            relief: self.settings.relief,
         }
     }
 
@@ -323,6 +507,9 @@ impl Default for Mod {
                 pixels: Vec::new(),
                 image: Image::Nothing,
                 world_map: None,
+                radar: Vec::new(),
+                info: Vec::new(),
+                beams: Vec::new(),
             }),
         }
     }
@@ -616,6 +803,85 @@ impl Hooks for Mod {
                 25.0
             };
 
+            // Radar and the lines under the minimap, every few ticks.
+            if st.tick % 4 == 0 {
+                let set = st.settings;
+                let mut radar = std::mem::take(&mut st.radar);
+                radar.clear();
+                let wants_radar = set.radar_players || set.radar_hostile || set.radar_passive || set.radar_items;
+                if let (true, Some(level)) = (wants_radar, entity.level(host_ro)) {
+                    let (r, e) = (set.radar_range, st.exact);
+                    let found = level.entities_in(host_ro, [e[0] - r, e[1] - 64.0, e[2] - r], [e[0] + r, e[1] + 64.0, e[2] + r]);
+                    for other in found.unwrap_or_default() {
+                        if other == entity {
+                            continue;
+                        }
+                        let Some(at) = other.position(host_ro) else { continue };
+                        let id = other.kind(host_ro).map(|k| k.id(host_ro)).unwrap_or_default();
+                        let path = id.strip_prefix("minecraft:").unwrap_or(&id);
+                        let kind = if id == "minecraft:player" {
+                            DotKind::Player
+                        } else if id == "minecraft:item" {
+                            DotKind::Item
+                        } else {
+                            match other.classification(host_ro) {
+                                Some(mod_api::MobCategory::Monster) => DotKind::Hostile,
+                                Some(mod_api::MobCategory::Misc) => continue,
+                                Some(_) => DotKind::Passive,
+                                None if HOSTILE.contains(&path) => DotKind::Hostile,
+                                None => DotKind::Passive,
+                            }
+                        };
+                        let wanted = match kind {
+                            DotKind::Player => set.radar_players,
+                            DotKind::Hostile => set.radar_hostile,
+                            DotKind::Passive => set.radar_passive,
+                            DotKind::Item => set.radar_items,
+                        };
+                        if wanted {
+                            let name = (kind == DotKind::Player).then(|| other.name(host_ro)).flatten();
+                            radar.push(Dot { x: at[0], z: at[2], kind, name });
+                        }
+                    }
+                }
+                st.radar = radar;
+
+                let mut info = std::mem::take(&mut st.info);
+                info.clear();
+                let p = st.pos;
+                if set.coordinates {
+                    info.push(format!("{}, {}, {}", p.x, p.y, p.z));
+                }
+                if set.cross_dimension_coordinates {
+                    if dimension == "minecraft:overworld" {
+                        info.push(format!("Nether: {}, {}", p.x.div_euclid(8), p.z.div_euclid(8)));
+                    } else if dimension == "minecraft:the_nether" {
+                        info.push(format!("Overworld: {}, {}", p.x * 8, p.z * 8));
+                    }
+                }
+                if let (true, Some(level)) = (set.biome, entity.level(host_ro)) {
+                    if let Some(id) = level.client_biome(host_ro, [p.x, p.y, p.z]) {
+                        info.push(biome_name(host_ro, &id));
+                    }
+                }
+                if let (true, Some(level)) = (set.game_time, entity.level(host_ro)) {
+                    if let Some(t) = level.day_time(host_ro) {
+                        // Day time 0 is 06:00.
+                        let minutes = ((t.rem_euclid(24_000) + 6_000) % 24_000) * 60 / 1000;
+                        info.push(format!("{:02}:{:02}", minutes / 60, minutes % 60));
+                    }
+                }
+                if let (true, Some(level)) = (set.light_level, entity.level(host_ro)) {
+                    if let Some(light) = level.brightness(host_ro, mod_api::LightLayer::Block, [p.x, p.y, p.z]) {
+                        info.push(format!("Light: {light}"));
+                    }
+                }
+                if set.facing {
+                    info.push(facing(st.yaw).to_owned());
+                }
+                st.info = info;
+            }
+
             // Keys.
             if clicks[4] % 2 == 1 {
                 st.shown = !st.shown;
@@ -689,6 +955,7 @@ impl Hooks for Mod {
                         yaw: 0.0,
                         round: false,
                         outline: false,
+                        relief: st.settings.relief,
                     };
                     Some(Image::WorldMap { view, w: m.size.0.min(1024), h: m.size.1.min(1024) })
                 }
@@ -746,9 +1013,10 @@ impl Hooks for Mod {
         let (x, y) = map_origin(s.corner, s.size, draw.size(), st.effect_rows);
         let px = MINIMAP_PX as f32;
         // Xaero-like frame: a dark border around the picture.
-        if !s.round {
+        if s.frame && !s.round {
             draw.fill([x - 1.0, y - 1.0, s.size + 2.0, s.size + 2.0], 0xC000_0000);
         }
+        let tint = (s.opacity < 255).then(|| (s.opacity << 24) | 0x00FF_FFFF);
         // The picture, shifted by what the player moved since it was drawn.
         let span = st.minimap_span();
         let scale = span / px;
@@ -756,13 +1024,45 @@ impl Hooks for Mod {
         let (ox, oy) = view.to_pixel(st.exact[0], st.exact[2], f64::from(px), f64::from(px));
         let shift = ((ox as f32 - px / 2.0) * scale, (oy as f32 - px / 2.0) * scale);
         let _ = draw.push_clip([x, y, s.size, s.size]);
-        draw.sprite(MOD_IMAGE, [0.0, 0.0, px, px], [x - pad - shift.0, y - pad - shift.1, span, span], None);
+        draw.sprite(MOD_IMAGE, [0.0, 0.0, px, px], [x - pad - shift.0, y - pad - shift.1, span, span], tint);
         let centre = (x + s.size / 2.0, y + s.size / 2.0);
         let radius = f64::from(s.size / 2.0 - 3.0);
         let shape = if s.round { Shape::Circle } else { Shape::Square };
         let pixels_per_block = f64::from(scale) / view.blocks_per_pixel;
-        draw_waypoints(draw, &st, false, |wx, wz| {
-            let (mx, my) = world_to_map(wx - st.exact[0], wz - st.exact[2], st.yaw, s.rotate, pixels_per_block);
+        let to_map = |wx: f64, wz: f64| world_to_map(wx - st.exact[0], wz - st.exact[2], st.yaw, s.rotate, pixels_per_block);
+        // Chunk lines (north-up maps only: a turned grid would need slanted lines).
+        if s.chunk_grid && !s.rotate {
+            let half = f64::from(s.size) / 2.0 / pixels_per_block;
+            let (x0, z0) = (st.exact[0] - half, st.exact[2] - half);
+            let mut gx = (x0 / 16.0).ceil() * 16.0;
+            while gx < st.exact[0] + half {
+                let (mx, _) = to_map(gx, st.exact[2]);
+                draw.fill([centre.0 + mx as f32, y, 1.0, s.size], 0x30FF_FFFF);
+                gx += 16.0;
+            }
+            let mut gz = (z0 / 16.0).ceil() * 16.0;
+            while gz < st.exact[2] + half {
+                let (_, my) = to_map(st.exact[0], gz);
+                draw.fill([x, centre.1 + my as f32, s.size, 1.0], 0x30FF_FFFF);
+                gz += 16.0;
+            }
+        }
+        // Radar dots, inside the map only.
+        for dot in &st.radar {
+            let (mx, my) = to_map(dot.x, dot.z);
+            if !hp_waypoints::geometry::inside(mx, my, radius, shape) {
+                continue;
+            }
+            let (dx, dy) = (centre.0 + mx as f32, centre.1 + my as f32);
+            draw.fill([dx - 1.5, dy - 1.5, 3.0, 3.0], 0xFF00_0000);
+            draw.fill([dx - 1.0, dy - 1.0, 2.0, 2.0], dot.kind.colour());
+            if let (true, Some(name)) = (s.radar_names, dot.name.as_deref()) {
+                let tw = draw.text_width(name);
+                draw.text(name, [dx - tw / 2.0, dy - 10.0], 0xFFFF_FFFF, true);
+            }
+        }
+        draw_waypoints(draw, &st, s.waypoint_names, |wx, wz| {
+            let (mx, my) = to_map(wx, wz);
             let (mx, my, rim) = clamp_to_shape(mx, my, radius, shape);
             (centre.0 + mx as f32, centre.1 + my as f32, rim)
         });
@@ -770,13 +1070,13 @@ impl Hooks for Mod {
         // The player's arrow, and the cardinal letters on a north-up map.
         let arrow = if s.rotate { 0.0 } else { st.yaw + 180.0 };
         draw_arrow(draw, centre.0, centre.1, arrow, (s.size / 64.0).clamp(0.6, 1.5));
-        if s.rotate {
+        if s.cardinal_letters && s.rotate {
             let (sn, cs) = f64::from(st.yaw).to_radians().sin_cos();
             let reach = s.size / 2.0 - 5.0;
             let (nx, ny) = (-sn as f32, -cs as f32);
             let tw = draw.text_width("N");
             draw.text("N", [centre.0 + nx * reach - tw / 2.0, centre.1 + ny * reach - 4.0], 0xFFFF_5555, true);
-        } else {
+        } else if s.cardinal_letters {
             let half = s.size / 2.0;
             for (label, dx, dy, colour) in [
                 ("N", 0.0, -half + 6.0, 0xFFFF_5555u32),
@@ -789,17 +1089,16 @@ impl Hooks for Mod {
             }
         }
 
-        // Coordinates and the last notice, under the map (above it in a bottom corner).
-        let mut coords = Buf::new();
-        if s.coordinates {
-            let _ = write!(coords, "{}, {}, {}", st.pos.x, st.pos.y, st.pos.z);
-        }
+        // The chosen lines (coordinates, biome…) and the last notice, under the map (above it
+        // in a bottom corner).
         let notice = st.notice.as_ref().filter(|(_, at)| at.elapsed().as_secs() < NOTICE_SECONDS).map(|(t, _)| t.as_str());
-        for line in [Some(coords.as_str()).filter(|t| !t.is_empty()), notice].into_iter().flatten() {
+        for line in st.info.iter().map(String::as_str).chain(notice) {
             let tw = draw.text_width(line);
             let bw = s.size.max(tw + 4.0);
             let (bx, by) = event.corners.place(s.corner, bw, 11.0);
-            draw.fill([bx, by, bw, 11.0], 0x9000_0000);
+            if s.info_background {
+                draw.fill([bx, by, bw, 11.0], 0x9000_0000);
+            }
             draw.text(line, [bx + (bw - tw) / 2.0, by + 2.0], 0xFFFF_FFFF, true);
         }
     }
@@ -826,8 +1125,58 @@ impl Hooks for Mod {
             let dy = h / 2.0 - oy as f32 * k;
             draw.sprite(MOD_IMAGE, [0.0, 0.0, iw as f32, ih as f32], [dx, dy, dw, dh], None);
         }
-        let current = View { x: centre.0, z: centre.1, blocks_per_pixel: bpp, rotate: false, yaw: 0.0, round: false, outline: false };
+        let current = View { x: centre.0, z: centre.1, blocks_per_pixel: bpp, rotate: false, yaw: 0.0, round: false, outline: false, relief: true };
         let (fw, fh) = (f64::from(w), f64::from(h));
+        let set = st.settings;
+        // Chunk lines when zoomed in, then coordinate lines with their values.
+        let (wx0, wz0) = current.to_world(0.0, 0.0, fw, fh);
+        let (wx1, wz1) = current.to_world(fw, fh, fw, fh);
+        let lines = |step: f64, colour: u32, labels: bool, draw: &mut dyn mod_api::DrawContext| {
+            let mut gx = (wx0 / step).ceil() * step;
+            while gx <= wx1 {
+                let (px, _) = current.to_pixel(gx, wz0, fw, fh);
+                draw.fill([px as f32, 12.0, 1.0, h - 24.0], colour);
+                if labels {
+                    let mut b = Buf::new();
+                    let _ = write!(b, "{}", gx as i64);
+                    draw.text(b.as_str(), [px as f32 + 2.0, 14.0], 0xC0FF_FFFF, true);
+                }
+                gx += step;
+            }
+            let mut gz = (wz0 / step).ceil() * step;
+            while gz <= wz1 {
+                let (_, py) = current.to_pixel(wx0, gz, fw, fh);
+                draw.fill([0.0, py as f32, w, 1.0], colour);
+                if labels {
+                    let mut b = Buf::new();
+                    let _ = write!(b, "{}", gz as i64);
+                    draw.text(b.as_str(), [2.0, py as f32 + 2.0], 0xC0FF_FFFF, true);
+                }
+                gz += step;
+            }
+        };
+        if set.world_chunk_grid && bpp <= 0.5 {
+            lines(16.0, 0x20FF_FFFF, false, draw);
+        }
+        if set.world_grid {
+            // The smallest power-of-two step at least 64 pixels apart.
+            let mut step = 64.0;
+            while step / bpp < 64.0 {
+                step *= 2.0;
+            }
+            lines(step, 0x50FF_FFFF, true, draw);
+        }
+        // Radar dots, players with their names.
+        for dot in &st.radar {
+            let (px, py) = current.to_pixel(dot.x, dot.z, fw, fh);
+            let (px, py) = (px as f32, py as f32);
+            draw.fill([px - 2.0, py - 2.0, 4.0, 4.0], 0xFF00_0000);
+            draw.fill([px - 1.5, py - 1.5, 3.0, 3.0], dot.kind.colour());
+            if let Some(name) = dot.name.as_deref() {
+                let tw = draw.text_width(name);
+                draw.text(name, [px - tw / 2.0, py - 11.0], 0xFFFF_FFFF, true);
+            }
+        }
         draw_waypoints(draw, &st, true, |wx, wz| {
             let (px, py) = current.to_pixel(wx, wz, fw, fh);
             (px as f32, py as f32, false)
@@ -837,15 +1186,52 @@ impl Hooks for Mod {
         // Title, the position under the mouse, and the controls.
         let (mx, mz) = current.to_world(f64::from(mouse.0), f64::from(mouse.1), fw, fh);
         let mut line = Buf::new();
-        let _ = write!(line, "X {}  Z {}", mx.floor() as i64, mz.floor() as i64);
+        let (bx, bz) = (mx.floor() as i64, mz.floor() as i64);
+        match st.tiles.column(bx as i32, bz as i32) {
+            Some((_, height, _)) => {
+                let _ = write!(line, "X {bx}  Y {}  Z {bz}", i32::from(height) - 1);
+            }
+            None => {
+                let _ = write!(line, "X {bx}  Z {bz}");
+            }
+        }
         draw.fill([0.0, 0.0, w, 12.0], 0xA000_0000);
         draw.text("World map", [4.0, 2.0], 0xFFFF_FFFF, true);
         let lw = draw.text_width(line.as_str());
         draw.text(line.as_str(), [w - lw - 4.0, 2.0], 0xFFFF_FF55, true);
-        let help = "Drag: move   Scroll: zoom   Right click: waypoint   Esc: close";
+        let help = "Drag: move   Scroll: zoom   Right click: waypoint   Space: centre   Esc: close";
         let hw = draw.text_width(help);
         draw.fill([0.0, h - 12.0, w, 12.0], 0xA000_0000);
         draw.text(help, [(w - hw) / 2.0, h - 10.0], 0xFFAA_AAAA, true);
+    }
+
+    /// A beam of light at each waypoint, through walls, so it can be found from afar.
+    fn render_level_stage(&self, _host: &dyn ClientHost, event: &mut RenderLevelStageEvent<'_>) {
+        if event.stage != RenderLevelStage::AfterLevel {
+            return;
+        }
+        let Ok(mut st) = self.state.lock() else { return };
+        if !st.settings.waypoint_beams {
+            return;
+        }
+        let camera = event.view.camera;
+        let max = st.settings.beam_distance;
+        let mut beams = std::mem::take(&mut st.beams);
+        beams.clear();
+        for w in st.store.visible_in(&st.dimension) {
+            let (x, z) = (f64::from(w.pos.x) + 0.5, f64::from(w.pos.z) + 0.5);
+            let d = ((x - camera[0]).powi(2) + (z - camera[2]).powi(2)).sqrt();
+            if d > max {
+                continue;
+            }
+            let colour = 0x9000_0000 | (w.color & 0x00FF_FFFF);
+            let base = f64::from(w.pos.y);
+            beams.push(WorldLine::new([x, base, z], [x, base + 256.0, z], colour, 3.0, WorldDepth::ThroughWalls));
+        }
+        if !beams.is_empty() {
+            let _ = event.draw.lines(&beams);
+        }
+        st.beams = beams;
     }
 
     fn screen_mouse_dragged_pre(&self, host: &dyn ClientHost, event: &mut ScreenMouseDraggedPreEvent<'_>) -> Flow {
@@ -870,7 +1256,7 @@ impl Hooks for Mod {
             if let Some(map) = st.world_map.as_mut() {
                 // Zoom around the mouse: the block under it stays under it.
                 let (w, h) = (map.size.0 as f64, map.size.1 as f64);
-                let before = View { x: map.centre.0, z: map.centre.1, blocks_per_pixel: map.blocks_per_pixel, rotate: false, yaw: 0.0, round: false, outline: false };
+                let before = View { x: map.centre.0, z: map.centre.1, blocks_per_pixel: map.blocks_per_pixel, rotate: false, yaw: 0.0, round: false, outline: false, relief: true };
                 let (mx, mz) = before.to_world(f64::from(map.mouse.0), f64::from(map.mouse.1), w, h);
                 let factor = if event.scroll[1] > 0.0 { 0.5 } else { 2.0 };
                 map.blocks_per_pixel = (map.blocks_per_pixel * factor).clamp(WORLD_ZOOM.0, WORLD_ZOOM.1);
@@ -895,7 +1281,7 @@ impl Hooks for Mod {
         if event.button == 1 {
             if let Ok(mut st) = self.state.lock() {
                 let target = st.world_map.as_ref().map(|map| {
-                    let view = View { x: map.centre.0, z: map.centre.1, blocks_per_pixel: map.blocks_per_pixel, rotate: false, yaw: 0.0, round: false, outline: false };
+                    let view = View { x: map.centre.0, z: map.centre.1, blocks_per_pixel: map.blocks_per_pixel, rotate: false, yaw: 0.0, round: false, outline: false, relief: true };
                     view.to_world(f64::from(event.screen.mouse[0]), f64::from(event.screen.mouse[1]), map.size.0 as f64, map.size.1 as f64)
                 });
                 if let Some((wx, wz)) = target {
@@ -925,9 +1311,17 @@ impl Hooks for Mod {
     }
 
     fn screen_key_pressed_pre(&self, host: &dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> Flow {
-        // Escape closes the screen as usual; other keys do nothing on the map.
+        // Escape closes the screen as usual; Space centres the map on the player.
         if host.mod_screen() != Some(MOD_ID) || event.key.ends_with("escape") {
             return Flow::Continue;
+        }
+        if event.key.ends_with("space") {
+            if let Ok(mut st) = self.state.lock() {
+                let at = (st.exact[0], st.exact[2]);
+                if let Some(map) = st.world_map.as_mut() {
+                    map.centre = at;
+                }
+            }
         }
         event.cancelled = true;
         Flow::Cancel
