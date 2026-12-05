@@ -147,8 +147,8 @@ radar_passive = false
 radar_items = false
 # Radar range in blocks (8 to 128).
 radar_range = 48
-# Player names next to their dot on the minimap (always on the world map).
-radar_names = false
+# Player names next to their head on the minimap (always on the world map).
+radar_names = true
 
 # ---- Waypoints ----
 # Waypoint names on the minimap (else their initials).
@@ -226,7 +226,7 @@ impl Default for Settings {
             radar_passive: false,
             radar_items: false,
             radar_range: 48.0,
-            radar_names: false,
+            radar_names: true,
             waypoint_names: false,
             waypoint_beams: true,
             beam_distance: 512.0,
@@ -353,6 +353,51 @@ struct Dot {
     z: f64,
     kind: DotKind,
     name: Option<String>,
+    /// A player's UUID, from the tab list, for their head.
+    uuid: Option<u128>,
+}
+
+/// A player's head (8 × 8, with its hat), then their name when given: the game draws the head
+/// with the skin, as text.
+fn head_text(uuid: u128, name: Option<&str>) -> mod_api::Text {
+    let mut profile = mod_api::text::TextProfile::default();
+    profile.id = Some([(uuid >> 64) as u64, uuid as u64]);
+    profile.name = name.map(str::to_owned);
+    let head = mod_api::Text::new(mod_api::text::TextContent::Object(mod_api::text::TextObject::Player {
+        profile,
+        hat: true,
+        fallback: None,
+    }));
+    let text = mod_api::Text::literal("").append(head);
+    match name {
+        Some(n) => text.append(mod_api::Text::literal(format!(" {n}"))),
+        None => text,
+    }
+}
+
+/// Draws the players' heads (and names) centred on their positions: `at` gives each dot's
+/// place in GUI pixels, or None to leave it out.
+fn draw_heads(
+    draw: &mut dyn mod_api::DrawContext,
+    radar: &[Dot],
+    names: bool,
+    mut at: impl FnMut(&Dot) -> Option<(f32, f32)>,
+) {
+    let mut paint = Vec::new();
+    for dot in radar.iter().filter(|d| d.kind == DotKind::Player) {
+        let (Some(uuid), Some((x, y))) = (dot.uuid, at(dot)) else { continue };
+        let name = if names { dot.name.as_deref() } else { None };
+        paint.push(mod_api::GuiDraw::Text {
+            text: head_text(uuid, name),
+            x: (x - 4.0).round() as i32,
+            y: (y - 4.0).round() as i32,
+            color: 0xFFFF_FFFF,
+            shadow: true,
+        });
+    }
+    if !paint.is_empty() {
+        let _ = draw.gui_paint(&paint);
+    }
 }
 
 /// Monsters by id, for when the client does not know a type's category.
@@ -1087,6 +1132,7 @@ impl Hooks for Mod {
                 radar.clear();
                 let wants_radar = set.radar_players || set.radar_hostile || set.radar_passive || set.radar_items;
                 if let (true, Some(level)) = (wants_radar, entity.level(host_ro)) {
+                    let tab = host_ro.client_session().client_tab_list();
                     let (r, e) = (set.radar_range, st.exact);
                     let found = level.entities_in(host_ro, [e[0] - r, e[1] - 64.0, e[2] - r], [e[0] + r, e[1] + 64.0, e[2] + r]);
                     for other in found.unwrap_or_default() {
@@ -1117,7 +1163,10 @@ impl Hooks for Mod {
                         };
                         if wanted {
                             let name = (kind == DotKind::Player).then(|| other.name(host_ro)).flatten();
-                            radar.push(Dot { x: at[0], z: at[2], kind, name });
+                            let uuid = name.as_deref().and_then(|n| {
+                                tab.as_ref()?.entries.iter().find(|e| e.name == n).map(|e| e.uuid)
+                            });
+                            radar.push(Dot { x: at[0], z: at[2], kind, name, uuid });
                         }
                     }
                 }
@@ -1330,6 +1379,10 @@ impl Hooks for Mod {
             if !hp_waypoints::geometry::inside(mx, my, radius, shape) {
                 continue;
             }
+            // Players with a known UUID get their head, drawn below.
+            if dot.kind == DotKind::Player && dot.uuid.is_some() {
+                continue;
+            }
             let (dx, dy) = (centre.0 + mx as f32, centre.1 + my as f32);
             draw.fill([dx - 1.5, dy - 1.5, 3.0, 3.0], 0xFF00_0000);
             draw.fill([dx - 1.0, dy - 1.0, 2.0, 2.0], dot.kind.colour());
@@ -1338,6 +1391,10 @@ impl Hooks for Mod {
                 draw.text(name, [dx - tw / 2.0, dy - 10.0], 0xFFFF_FFFF, true);
             }
         }
+        draw_heads(draw, &st.radar, s.radar_names, |dot| {
+            let (mx, my) = to_map(dot.x, dot.z);
+            hp_waypoints::geometry::inside(mx, my, radius - 3.0, shape).then(|| (centre.0 + mx as f32, centre.1 + my as f32))
+        });
         draw_waypoints(draw, &st, s.waypoint_names, |wx, wz| {
             let (mx, my) = to_map(wx, wz);
             let (mx, my, rim) = clamp_to_shape(mx, my, radius, shape);
@@ -1479,8 +1536,11 @@ impl Hooks for Mod {
             }
             lines(step, 0x50FF_FFFF, true, draw);
         }
-        // Radar dots, players with their names.
+        // Radar dots; players as their heads with their names.
         for dot in &st.radar {
+            if dot.kind == DotKind::Player && dot.uuid.is_some() {
+                continue;
+            }
             let (px, py) = current.to_pixel(dot.x, dot.z, fw, fh);
             let (px, py) = (px as f32, py as f32);
             draw.fill([px - 2.0, py - 2.0, 4.0, 4.0], 0xFF00_0000);
@@ -1490,6 +1550,10 @@ impl Hooks for Mod {
                 draw.text(name, [px - tw / 2.0, py - 11.0], 0xFFFF_FFFF, true);
             }
         }
+        draw_heads(draw, &st.radar, true, |dot| {
+            let (px, py) = current.to_pixel(dot.x, dot.z, fw, fh);
+            Some((px as f32, py as f32))
+        });
         draw_waypoints(draw, &st, true, |wx, wz| {
             let (px, py) = current.to_pixel(wx, wz, fw, fh);
             (px as f32, py as f32, false)
