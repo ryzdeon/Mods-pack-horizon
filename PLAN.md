@@ -25,7 +25,7 @@ Légende : ✅ fait · 🟡 fait, pas encore vérifié en jeu · 🔶 partiel / 
 | 15 | Continuity | `connected_textures` | `add_section_geometry` ou `register_block_state_models` ; cœur `ctm` | 🔶 | Gros ; indices de tuiles OptiFine à finir |
 | 16 | Skyboxify | `custom_sky` | (`render_level_stage` AfterSky, `pipeline_quads` ; cœur `sky`) | ⛔ | Les quads texturés n'acceptent que les sprites des atlas de blocs et d'objets ; voir `BLOCKERS.md` |
 | 17 | Modern UI | `modern_ui` | `screen_transparent_background`, `apply_screen_blur`, `menu_blur_radius`, `render_tooltip_texture` | 🟡 | Partiel, compile : fond flouté et voile léger, infobulles modernes ; pas les widgets |
-| 18 | Emotecraft | `emotes` + `emotes_server` | `PayloadsRegistrar`, `send_payload_to_server`, `client_packet`, `render_player_pre` ; cœur `emote-proto` | 🔶 | Réseau possible ; décodeur d'animation et poses du corps à écrire |
+| 18 | Emotecraft | `emotes` + `emotes_server` | `PayloadsRegistrar`, `send_payload_to_server`, `client_packet`, `get_arm_pose`, `arm_pose_transform` ; cœur `emote-proto` | 🔶 | Réseau compatible Java faisable ; sur Horizon, seuls les bras peuvent bouger ; pas de flexion (voir `BLOCKERS.md`) |
 | 19 | Simple Voice Chat | `voice_chat` + `voice_chat_server` | — | ⛔ | Aucune API micro ni lecture de son en continu ; voir `BLOCKERS.md` |
 | 20 | BetterF3 | `debug_hud` | `register_debug_entries`, `debug_entry_lines`, `client_frame_stats` | ✅ | Vérifié en jeu |
 | 21 | Better Tab Info | `tab_info` | `gui_layer_pre` (`minecraft:tab_list`), `key_mapping_pre`, `client_tab_list`, `client_packet` (`set_time`) | ✅ | Vérifié en jeu |

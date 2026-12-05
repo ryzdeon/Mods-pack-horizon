@@ -28,6 +28,17 @@ Contournement étudié, non retenu : ajouter les ciels à l'atlas des blocs par 
 
 Ce qui reste faisable sans texture : des ciels en couleurs unies ou en dégradés. Ce n'est pas ce que fait Skyboxify, donc je ne l'ai pas fait.
 
-## 18 — Emotecraft : partiel
+## 18 — Emotecraft (`emotes`, `emotes_server`) : partiel
 
-Le réseau est faisable (canaux personnalisés). Il reste à écrire le décodeur du format d'animation d'Emotecraft et à vérifier qu'un mod peut poser tout le corps du joueur (pas seulement les bras via `arm_pose_transform`).
+**Faisable :**
+- Le réseau compatible avec Emotecraft Java : canaux `emotecraft:emote` et `emotecraft:stream` (`PayloadsRegistrar::add_payload`, `send_payload_to_server`), conteneur et sous-paquets déjà écrits dans `core/emote-proto`.
+- Jouer ses propres emotes : un joueur Java qui a Emotecraft les voit en entier, flexions comprises, puisque c'est son client qui dessine l'animation à partir des données.
+- Voir les emotes des autres sur Horizon, **pour les bras seulement** : une pose de bras enregistrée (`get_arm_pose`, `arm_pose_transform`) reçoit des angles absolus à chaque image.
+
+**Bloqué :**
+- **Tête, torse et jambes** : aucun hook ne permet de poser ces parties du modèle du joueur. `PosedParts` (dans `render_living_post`) ne fait que lire la pose.
+- **Flexion des membres** (coudes, genoux, comme `bendy-lib`) : il faudrait couper chaque membre en deux et redessiner la peau dessus. Sans les pixels du skin (voir le point 9), c'est impossible.
+
+**Condition côté serveur :** la synchronisation passe par le serveur. Sans Emotecraft (mod ou plugin) sur le serveur, les emotes ne sont visibles par personne d'autre, sur Java comme sur Horizon.
+
+Ce qu'il faudrait dans Horizon : des poses écrivables pour toutes les parties du modèle humanoïde (un `setup_anim` de mod), et la texture du skin.
