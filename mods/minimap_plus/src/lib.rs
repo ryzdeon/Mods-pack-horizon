@@ -41,6 +41,9 @@ const MOD_ID: &str = "minimap_plus";
 const MARGIN: f32 = 2.0;
 /// The minimap picture's side, in pixels.
 const MINIMAP_PX: usize = 128;
+/// A square minimap's picture covers this much more than the map shows, so following the
+/// player by shifting it never shows its edge.
+const SQUARE_MARGIN: f32 = 1.25;
 /// The game's shared mod image sprite.
 const MOD_IMAGE: &str = "horizon/modimage";
 const NOTICE_SECONDS: u64 = 3;
@@ -252,8 +255,14 @@ impl MapState {
             rotate: self.settings.rotate,
             yaw: self.yaw,
             round: self.settings.round,
-            outline: true,
+            // A square map's border is drawn around it; a round one needs its rim in the picture.
+            outline: self.settings.round,
         }
+    }
+
+    /// GUI pixels the minimap picture spans: wider than the map when square.
+    fn minimap_span(&self) -> f32 {
+        if self.settings.round { self.settings.size } else { self.settings.size * SQUARE_MARGIN }
     }
 }
 
@@ -741,11 +750,13 @@ impl Hooks for Mod {
             draw.fill([x - 1.0, y - 1.0, s.size + 2.0, s.size + 2.0], 0xC000_0000);
         }
         // The picture, shifted by what the player moved since it was drawn.
-        let scale = s.size / px;
+        let span = st.minimap_span();
+        let scale = span / px;
+        let pad = (span - s.size) / 2.0;
         let (ox, oy) = view.to_pixel(st.exact[0], st.exact[2], f64::from(px), f64::from(px));
         let shift = ((ox as f32 - px / 2.0) * scale, (oy as f32 - px / 2.0) * scale);
         let _ = draw.push_clip([x, y, s.size, s.size]);
-        draw.sprite(MOD_IMAGE, [0.0, 0.0, px, px], [x - shift.0, y - shift.1, s.size, s.size], None);
+        draw.sprite(MOD_IMAGE, [0.0, 0.0, px, px], [x - pad - shift.0, y - pad - shift.1, span, span], None);
         let centre = (x + s.size / 2.0, y + s.size / 2.0);
         let radius = f64::from(s.size / 2.0 - 3.0);
         let shape = if s.round { Shape::Circle } else { Shape::Square };
