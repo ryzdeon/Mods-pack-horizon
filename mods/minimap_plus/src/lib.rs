@@ -48,11 +48,12 @@ const DEFAULT_CONFIG: &str = "\
 # Show the minimap: true or false (the toggle key switches it too).
 enabled = true
 
-# Corner: top_left, top_right, bottom_left or bottom_right.
-corner = \"top_right\"
+# Corner: top_left, top_right, bottom_left or bottom_right. The top left keeps clear of
+# server scoreboards (on the right); Horizon's FPS and ping move below the map.
+corner = \"top_left\"
 
 # Side length in GUI pixels (16 to 256).
-size = 96
+size = 64
 
 # Zoom level at start: 0 (closest) to 5.
 zoom = 1
@@ -86,8 +87,8 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             enabled: true,
-            corner: Corner::TopRight,
-            size: 96.0,
+            corner: Corner::TopLeft,
+            size: 64.0,
             zoom: 1,
             rotate: false,
             round: false,
