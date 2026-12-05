@@ -2,7 +2,8 @@
 //! (InventoryHUD+-like).
 //!
 //! Each slot has its own fixed row, empty or not: head, chest, legs, feet, main hand, off
-//! hand. A row shows the item's icon and what is left of its durability, green, then yellow
+//! hand; by default the head, chest and main hand left of the hotbar and the legs, feet and
+//! off hand right of it. A row shows the item's icon and what is left of its durability, green, then yellow
 //! under half, red under a quarter. Holding a bow or a crossbow adds a row with the arrows in
 //! the inventory, on the far side, so the other rows never move. The icons stay in one
 //! column whatever the numbers' width.
@@ -42,8 +43,10 @@ const ARROWS: usize = SLOTS.len();
 const DEFAULT_CONFIG: &str = "\
 # Inventory HUD (inventory_hud). Saved changes apply in game within a second.
 
-# Where: hotbar_left (beside the hotbar), top_left, top_right, bottom_left or bottom_right.
-position = \"hotbar_left\"
+# Where: hotbar_sides (head, chest and main hand left of the hotbar; legs, feet and off
+# hand right of it), hotbar_left (one column left of the hotbar), top_left, top_right,
+# bottom_left or bottom_right.
+position = \"hotbar_sides\"
 
 # Durability as \"number\" (left uses) or \"percent\".
 durability = \"number\"
@@ -57,6 +60,7 @@ show_arrows = true
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Position {
+    HotbarSides,
     HotbarLeft,
     TopLeft,
     TopRight,
@@ -74,7 +78,7 @@ struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { position: Position::HotbarLeft, percent: false, show_all_held: false, show_arrows: true }
+        Settings { position: Position::HotbarSides, percent: false, show_all_held: false, show_arrows: true }
     }
 }
 
@@ -87,6 +91,7 @@ fn parse_settings(text: &str) -> Settings {
         match key.trim() {
             "position" => {
                 s.position = match value {
+                    "hotbar_sides" => Position::HotbarSides,
                     "hotbar_left" => Position::HotbarLeft,
                     "top_left" => Position::TopLeft,
                     "top_right" => Position::TopRight,
@@ -331,27 +336,49 @@ impl Hooks for Mod {
         }
         let draw = &mut *event.draw;
         let [w, h] = draw.size();
-        let slots_h = SLOTS.len() as f32 * ROW;
-        // Icons in one column; the numbers on the side away from the screen's edge (toward the
-        // edge for the hotbar's side, which has room only to its left).
-        let (icon_x, text_left, top) = match settings.position {
-            // Left of the hotbar (182 wide, centred) and of vanilla's off-hand slot (29 wide),
-            // bottom-aligned with it: numbers to the icons' left.
-            Position::HotbarLeft => (w / 2.0 - 91.0 - 29.0 - 4.0 - ICON, true, h - slots_h - 2.0),
-            Position::TopLeft => (2.0, false, 2.0),
-            Position::TopRight => (w - ICON - 2.0, true, 2.0),
-            Position::BottomLeft => (2.0, false, h - slots_h - 2.0),
-            Position::BottomRight => (w - ICON - 2.0, true, h - slots_h - 2.0),
+        // Where each row goes: its icon's x, its y, and whether its number is left of the icon.
+        let place = |i: usize| -> (f32, f32, bool) {
+            match settings.position {
+                // Head, chest, main hand left of the hotbar (and of vanilla's off-hand slot, 29
+                // wide); legs, feet, off hand right of it; bottom-aligned with the hotbar; the
+                // numbers outward. The arrows go above the left column.
+                Position::HotbarSides => {
+                    let rows = 3.0;
+                    let top = h - rows * ROW - 2.0;
+                    let left_x = w / 2.0 - 91.0 - 29.0 - 4.0 - ICON;
+                    let right_x = w / 2.0 + 91.0 + 4.0;
+                    match i {
+                        0 | 1 => (left_x, top + i as f32 * ROW, true),
+                        4 => (left_x, top + 2.0 * ROW, true),
+                        2 | 3 => (right_x, top + (i - 2) as f32 * ROW, false),
+                        5 => (right_x, top + 2.0 * ROW, false),
+                        _ => (left_x, top - ROW, true),
+                    }
+                }
+                _ => {
+                    let slots_h = SLOTS.len() as f32 * ROW;
+                    // One column of icons; the numbers on the side away from the screen's edge
+                    // (toward it beside the hotbar, which has room only to its left).
+                    let (x, text_left, top) = match settings.position {
+                        Position::HotbarLeft => (w / 2.0 - 91.0 - 29.0 - 4.0 - ICON, true, h - slots_h - 2.0),
+                        Position::TopLeft => (2.0, false, 2.0),
+                        Position::TopRight => (w - ICON - 2.0, true, 2.0),
+                        Position::BottomLeft => (2.0, false, h - slots_h - 2.0),
+                        _ => (w - ICON - 2.0, true, h - slots_h - 2.0),
+                    };
+                    // The arrows' row goes on the free side: above a bottom column, below a top one.
+                    let y = if i == ARROWS {
+                        if top > h / 2.0 { top - ROW } else { top + slots_h }
+                    } else {
+                        top + i as f32 * ROW
+                    };
+                    (x, y, text_left)
+                }
+            }
         };
-        let bottom_anchored = top > h / 2.0;
         for (i, row) in state.rows.iter().enumerate() {
-            // The arrows' row goes on the free side: above a bottom column, below a top one.
-            let ry = if i == ARROWS {
-                if bottom_anchored { top - ROW } else { top + slots_h }
-            } else {
-                top + i as f32 * ROW
-            };
             let Some(stack) = &row.stack else { continue };
+            let (icon_x, ry, text_left) = place(i);
             draw.gui_draw_item_with(stack, [icon_x, ry], Some(""));
             let text = row.text();
             if text.is_empty() {
