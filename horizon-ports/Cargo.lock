@@ -261,10 +261,6 @@ dependencies = [
 [[package]]
 name = "hp-waypoints"
 version = "0.1.0"
-dependencies = [
- "serde",
- "toml",
-]
 
 [[package]]
 name = "indexmap"

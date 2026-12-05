@@ -1,9 +1,11 @@
 //! Waypoints of one world or server.
 
-use serde::{Deserialize, Serialize};
+use std::fmt::Write as _;
+
+use crate::file::{self, get, quote, Value};
 
 /// A block position.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct BlockPos {
     /// X.
     pub x: i32,
@@ -29,8 +31,7 @@ impl BlockPos {
 }
 
 /// Kind of waypoint.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WaypointKind {
     /// Made by the player.
     #[default]
@@ -42,7 +43,7 @@ pub enum WaypointKind {
 }
 
 /// One waypoint.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Waypoint {
     /// Unique id within its store.
     pub id: u64,
@@ -57,18 +58,29 @@ pub struct Waypoint {
     /// Colour, `0xRRGGBB`.
     pub color: u32,
     /// Shown on the maps.
-    #[serde(default = "yes")]
     pub visible: bool,
     /// Kind.
-    #[serde(default)]
     pub kind: WaypointKind,
     /// Creation time, Unix seconds.
-    #[serde(default)]
     pub created: u64,
 }
 
-fn yes() -> bool {
-    true
+impl WaypointKind {
+    fn name(self) -> &'static str {
+        match self {
+            WaypointKind::Normal => "normal",
+            WaypointKind::Death => "death",
+            WaypointKind::Temporary => "temporary",
+        }
+    }
+
+    fn from_name(name: &str) -> Self {
+        match name {
+            "death" => WaypointKind::Death,
+            "temporary" => WaypointKind::Temporary,
+            _ => WaypointKind::Normal,
+        }
+    }
 }
 
 /// Up to two upper-case initials from a name: first letter of the first two words,
@@ -123,13 +135,11 @@ pub enum SortBy {
 }
 
 /// Waypoints of one world or server, all dimensions.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct WaypointStore {
     /// File format version.
-    #[serde(default = "format_version")]
     pub format: u32,
     next_id: u64,
-    #[serde(default, rename = "waypoint")]
     waypoints: Vec<Waypoint>,
 }
 
@@ -238,15 +248,63 @@ impl WaypointStore {
         out
     }
 
-    /// Serializes to TOML.
+    /// Writes the store as TOML (see [`crate::file`]).
     pub fn to_toml(&self) -> String {
-        // Serializing plain data to TOML cannot fail.
-        toml::to_string_pretty(self).unwrap_or_default()
+        let mut out = String::new();
+        let _ = writeln!(out, "format = {}\nnext_id = {}", self.format, self.next_id);
+        for w in &self.waypoints {
+            let _ = writeln!(out, "\n[[waypoint]]");
+            let _ = writeln!(out, "id = {}", w.id);
+            let _ = writeln!(out, "name = {}", quote(&w.name));
+            let _ = writeln!(out, "initials = {}", quote(&w.initials));
+            let _ = writeln!(out, "x = {}\ny = {}\nz = {}", w.pos.x, w.pos.y, w.pos.z);
+            let _ = writeln!(out, "dimension = {}", quote(&w.dimension));
+            let _ = writeln!(out, "color = 0x{:06X}", w.color & 0x00FF_FFFF);
+            let _ = writeln!(out, "visible = {}", w.visible);
+            let _ = writeln!(out, "kind = {}", quote(w.kind.name()));
+            let _ = writeln!(out, "created = {}", w.created);
+        }
+        out
     }
 
-    /// Reads TOML written by [`WaypointStore::to_toml`].
+    /// Reads a file written by [`WaypointStore::to_toml`], or edited by hand. A waypoint
+    /// without a position is skipped; missing fields take their defaults.
     pub fn from_toml(text: &str) -> Result<Self, LoadError> {
-        let mut s: WaypointStore = toml::from_str(text).map_err(|e| LoadError(e.to_string()))?;
+        let doc = file::parse(text).map_err(LoadError)?;
+        let int = |pairs: &[(String, Value)], key: &str| match get(pairs, key) {
+            Some(Value::Int(n)) => Some(*n),
+            _ => None,
+        };
+        let text_of = |pairs: &[(String, Value)], key: &str| match get(pairs, key) {
+            Some(Value::Str(s)) => Some(s.clone()),
+            _ => None,
+        };
+        let mut s = WaypointStore::new();
+        s.format = int(&doc.top, "format").and_then(|n| u32::try_from(n).ok()).unwrap_or(1);
+        s.next_id = int(&doc.top, "next_id").and_then(|n| u64::try_from(n).ok()).unwrap_or(1);
+        for t in &doc.tables {
+            let coord = |k: &str| int(t, k).and_then(|n| i32::try_from(n).ok());
+            let (Some(x), Some(y), Some(z)) = (coord("x"), coord("y"), coord("z")) else { continue };
+            let name = text_of(t, "name").unwrap_or_default();
+            s.waypoints.push(Waypoint {
+                id: int(t, "id").and_then(|n| u64::try_from(n).ok()).unwrap_or(0),
+                initials: text_of(t, "initials").unwrap_or_else(|| initials(&name)),
+                name,
+                pos: BlockPos { x, y, z },
+                dimension: text_of(t, "dimension").unwrap_or_else(|| "minecraft:overworld".to_owned()),
+                color: int(t, "color").and_then(|n| u32::try_from(n & 0x00FF_FFFF).ok()).unwrap_or(0xFFFFFF),
+                visible: !matches!(get(t, "visible"), Some(Value::Bool(false))),
+                kind: WaypointKind::from_name(text_of(t, "kind").as_deref().unwrap_or("normal")),
+                created: int(t, "created").and_then(|n| u64::try_from(n).ok()).unwrap_or(0),
+            });
+        }
+        // Ids stay unique, a hand-written waypoint without one included.
+        for i in 0..s.waypoints.len() {
+            let taken = s.waypoints[..i].iter().any(|w| w.id == s.waypoints[i].id);
+            if s.waypoints[i].id == 0 || taken {
+                s.waypoints[i].id = s.waypoints.iter().map(|w| w.id).max().unwrap_or(0) + 1;
+            }
+        }
         let max_id = s.waypoints.iter().map(|w| w.id).max().unwrap_or(0);
         s.next_id = s.next_id.max(max_id + 1);
         Ok(s)

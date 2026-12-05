@@ -8,6 +8,7 @@
 //! behaviour, with its own file formats.
 
 pub mod explored;
+pub mod file;
 pub mod geometry;
 pub mod store;
 
