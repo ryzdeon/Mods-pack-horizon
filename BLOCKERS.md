@@ -14,9 +14,19 @@ Contournement possible, non retenu : intégrer `cpal` et `opus` comme crates nat
 
 Ce qu'il faudrait dans Horizon : une API de capture micro et de flux audio positionné (comme `SoundEngine` + `AudioStream` côté Java).
 
-## 9 — 3D Skin Layers : à vérifier
+## 9 — 3D Skin Layers (`skin_layers_3d`) : bloqué
 
-Il faut lire les pixels du skin d'un joueur pour construire les voxels (`core/skin-layers`). Je n'ai pas encore trouvé d'accès à la texture du skin dans l'API. Si elle n'existe pas, le mod est bloqué.
+Le cœur (`core/skin-layers`) transforme la couche externe d'un skin en voxels, et `render_player_post` donne de quoi dessiner des quads sur le joueur. Mais aucune API ne donne les **pixels du skin** d'un joueur (ni l'image, ni la texture chargée par le jeu). Télécharger le skin depuis les serveurs de Mojang serait une requête réseau propre au mod, que le prompt exclut.
+
+Ce qu'il faudrait dans Horizon : une lecture de l'image du skin d'un `PlayerRef` (ou de la texture chargée).
+
+## 16 — Skyboxify (`custom_sky`) : bloqué pour les ciels texturés
+
+Le cœur (`core/sky`) lit le format OptiFine, et `render_level_stage` (étape `AfterSky`) permet de dessiner derrière le monde. Mais les quads texturés passent par une pipeline de mod (`pipeline_quads`), dont la texture ne peut être qu'un sprite des atlas de blocs ou d'objets (`PipelineTexture::Sprite`). Les images `optifine/sky/world0/*.png` des resource packs n'y sont pas. La doc de Horizon annonce les textures propres aux mods « once that pool exists » (arismoko/horizon#4438).
+
+Contournement étudié, non retenu : ajouter les ciels à l'atlas des blocs par une source de sprites (`register_sprite_sources`). Les ciels font souvent 1024 px et plus, ce qui gonfle l'atlas des blocs pour tout le jeu.
+
+Ce qui reste faisable sans texture : des ciels en couleurs unies ou en dégradés. Ce n'est pas ce que fait Skyboxify, donc je ne l'ai pas fait.
 
 ## 18 — Emotecraft : partiel
 

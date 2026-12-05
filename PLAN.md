@@ -16,20 +16,20 @@ Légende : ✅ fait · 🟡 fait, pas encore vérifié en jeu · 🔶 partiel / 
 | 6 | Jade | `block_info` | `crosshair_target`, `translate`, `block_item`, `EntityRef::name`, `LivingRef::health`, `PlayerRef::block_breaking` | 🟡 | Compile ; seulement ce que le client sait (pas d'inventaire de coffre distant) |
 | 7 | Freecam | `freecam` | `register_key_mapping`, `consume_click`, `camera_pose`, `movement_input`, `set_local_rotation`, `set_camera_type`, `interaction_key_mapping_triggered` | 🟡 | Compile ; les chunks chargés restent ceux du joueur |
 | 8 | Chat Tools | `chat_tools` | `client_chat_received`, `text_string`, `play_local_sound`, `TextClick::CopyToClipboard` | ✅ | Vérifié en jeu (heure locale) |
-| 9 | 3D Skin Layers | `skin_layers_3d` | `render_player_post` + `BlockEntityDrawContext` (quads) ; cœur `skin-layers` | 🔶 | À vérifier : lecture des pixels du skin depuis un mod |
+| 9 | 3D Skin Layers | `skin_layers_3d` | (`render_player_post` + `BlockEntityDrawContext` ; cœur `skin-layers`) | ⛔ | Aucune API ne donne les pixels du skin ; voir `BLOCKERS.md` |
 | 10 | Not Enough Animations | `player_animations` | `render_player_pre`, `arm_pose_transform`, `get_arm_pose` | 🔶 | Poses des bras faisables ; le reste du corps à vérifier |
 | 11 | JEI | `recipes_plus` | `screen_render_post`, `screen_mouse_*`, `recipes_received` | 🔶 | Très gros (liste d'objets, recherche, écrans de recettes) |
-| 12 | Xaero's Minimap | `minimap_plus` | hook `minimap` de Horizon, cœur `waypoints` | 🔶 | Horizon a sa propre minimap : le mod la remplace ou la complète |
+| 12 | Xaero's Minimap | `minimap_plus` | `minimap`, `render_gui_post` (`Corners`), `register_key_mapping`, `config_files`, `client_server` ; cœur `waypoints` | 🟡 | Compile ; carte de Horizon + waypoints, points de mort, zoom, coordonnées. Pas d'écran de gestion des waypoints (fichier TOML) |
 | 13 | Xaero's World Map | `world_map` | `screen` / `screen_draw`, lecture des chunks, cœur `waypoints` | 🔶 | Gros : rendu et sauvegarde de la carte |
 | 14 | XaeroPlus | `map_extras` | comme 12 et 13 | 🔶 | Dépend de 12 et 13 |
 | 15 | Continuity | `connected_textures` | `add_section_geometry` ou `register_block_state_models` ; cœur `ctm` | 🔶 | Gros ; indices de tuiles OptiFine à finir |
-| 16 | Skyboxify | `custom_sky` | `render_level_stage` (`WorldDrawContext`) ; cœur `sky` | 🔶 | Faisable ; format FabricSkyboxes non couvert |
-| 17 | Modern UI | `modern_ui` | `screen_transparent_background`, `apply_screen_blur`, `screen_render_stages` | 🔶 | Partiel : fonds et flou ; pas la refonte complète des widgets |
+| 16 | Skyboxify | `custom_sky` | (`render_level_stage` AfterSky, `pipeline_quads` ; cœur `sky`) | ⛔ | Les quads texturés n'acceptent que les sprites des atlas de blocs et d'objets ; voir `BLOCKERS.md` |
+| 17 | Modern UI | `modern_ui` | `screen_transparent_background`, `apply_screen_blur`, `menu_blur_radius`, `render_tooltip_texture` | 🟡 | Partiel, compile : fond flouté et voile léger, infobulles modernes ; pas les widgets |
 | 18 | Emotecraft | `emotes` + `emotes_server` | `PayloadsRegistrar`, `send_payload_to_server`, `client_packet`, `render_player_pre` ; cœur `emote-proto` | 🔶 | Réseau possible ; décodeur d'animation et poses du corps à écrire |
 | 19 | Simple Voice Chat | `voice_chat` + `voice_chat_server` | — | ⛔ | Aucune API micro ni lecture de son en continu ; voir `BLOCKERS.md` |
 | 20 | BetterF3 | `debug_hud` | `register_debug_entries`, `debug_entry_lines`, `client_frame_stats` | ✅ | Vérifié en jeu |
 | 21 | Better Tab Info | `tab_info` | `gui_layer_pre` (`minecraft:tab_list`), `key_mapping_pre`, `client_tab_list`, `client_packet` (`set_time`) | ✅ | Vérifié en jeu |
-| 22 | (horloge, demandée en jeu) | `hud_clock` | `gui_layer_draw` (AboveAll), `register_configs`, cœur `localtime` | ✅ | Remplace l'horloge de Horizon qui change de largeur |
+| 22 | (horloge, demandée en jeu) | `hud_clock` | `render_gui_post` (`Corners`), `register_configs`, cœur `localtime` | ✅ | Remplace l'horloge de Horizon qui change de largeur ; se range sous la minimap |
 
 ## Organisation
 
@@ -40,5 +40,5 @@ Légende : ✅ fait · 🟡 fait, pas encore vérifié en jeu · 🔶 partiel / 
 
 ## Ordre de la suite
 
-1. Vérifier en jeu les mods 🟡 (2, 4, 5, 6, 7).
-2. Les 🔶 les plus utiles d'abord : minimap (12), ciel (16), skin 3D (9), puis emotes (18), carte (13, 14), CTM (15), JEI (11), Modern UI (17).
+1. Vérifier en jeu les mods 🟡 (2, 4, 6, 7, 12, 17 ; 5 est vu en jeu).
+2. Les 🔶 restants : emotes (18), carte (13, 14), CTM (15), JEI (11), animations (10).
