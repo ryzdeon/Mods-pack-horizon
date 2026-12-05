@@ -9,8 +9,10 @@
 //!   player's arrow, the cardinal letters, the waypoints and the coordinates under it. It
 //!   takes the place Horizon keeps for a minimap in its corner (the `minimap` hook), so the
 //!   other corner widgets stack below it.
-//! * World map (the map key, Y): a full screen of the explored world. Drag to move, scroll to
-//!   zoom, right-click to put a waypoint there, Escape to close.
+//! * World map (`,`): a full screen of the explored world. Drag to move, scroll to zoom,
+//!   right-click to remove the waypoint under the mouse or put one there, Escape to close.
+//! * Menu (Y): the waypoints (show, hide, delete, death points) and every setting, changed
+//!   with a click and saved to the settings file.
 //! * Waypoints: initials in their colour, pinned to the rim when out of range; a key adds one
 //!   where the player stands, another removes the nearest. A death point each time the player
 //!   dies; temporary points vanish when reached. Kept in `config/minimap_plus/<world>.toml`.
@@ -64,22 +66,29 @@ const SCAN_PER_TICK: usize = 1;
 const RESCAN_TICKS: u64 = 1200;
 /// A chunk the client does not hold yet is tried again after this many ticks.
 const RETRY_TICKS: u64 = 40;
+/// The tick counter's start: far enough from zero that a chunk marked as read in the past
+/// (to be tried again soon) never wraps to "read at tick 0" in the first minute.
+const TICK_START: u64 = 1 << 20;
 /// Explored tiles are written at most this often, in seconds.
 const SAVE_EVERY: u64 = 30;
 /// World map zoom limits, blocks per pixel.
 const WORLD_ZOOM: (f64, f64) = (0.25, 16.0);
 
-const KEYS: [(&str, &str); 5] = [
-    ("world_map", "key.keyboard.y"),
+const KEYS: [(&str, &str); 6] = [
+    ("world_map", "key.keyboard.comma"),
     ("zoom", "key.keyboard.c"),
     ("add_waypoint", "key.keyboard.k"),
     ("remove_waypoint", "key.keyboard.n"),
     ("toggle", "key.keyboard.unknown"),
+    ("menu", "key.keyboard.y"),
 ];
+/// The settings file, as `register_configs` names it.
+const SETTINGS_FILE: &str = "minimap_plus-client.toml";
 
 const DEFAULT_CONFIG: &str = "\
 # Minimap Plus (minimap_plus). Saved changes apply in game within a second.
-# Keys are in Options > Controls: Y world map, C zoom, K add a waypoint, N remove the nearest.
+# Keys are in Options > Controls: , world map, Y menu (waypoints and these settings), C zoom,
+# K add a waypoint, N remove the nearest.
 # Waypoints are in config/minimap_plus/<world>.toml.
 
 # Show the minimap: true or false.
@@ -374,6 +383,253 @@ fn facing(yaw: f32) -> &'static str {
     NAMES[i]
 }
 
+/// The menu's tabs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Waypoints,
+    Options,
+}
+
+/// The menu screen while it is open.
+struct Menu {
+    tab: Tab,
+    /// Rows scrolled past.
+    scroll: usize,
+    /// The screen's size in GUI pixels, as last drawn.
+    size: (f32, f32),
+}
+
+/// What a click on a menu button does.
+#[derive(Clone, Copy, PartialEq)]
+enum Action {
+    Tab(Tab),
+    Close,
+    Option(usize),
+    Visible(u64),
+    Delete(u64),
+    DeleteDeaths,
+}
+
+/// One setting the menu changes: its key in the settings file and its label.
+enum Opt {
+    Flag(&'static str, &'static str),
+    /// Values to go through, with their labels.
+    Pick(&'static str, &'static str, &'static [(&'static str, &'static str)]),
+}
+
+const OPTIONS: [Opt; 29] = [
+    Opt::Flag("enabled", "Minimap"),
+    Opt::Pick("corner", "Coin", &[("top_left", "haut gauche"), ("top_right", "haut droite"), ("bottom_left", "bas gauche"), ("bottom_right", "bas droite")]),
+    Opt::Pick("size", "Taille", &[("48", "48"), ("64", "64"), ("80", "80"), ("96", "96"), ("128", "128")]),
+    Opt::Flag("rotate", "Tourne avec toi"),
+    Opt::Flag("round", "Ronde"),
+    Opt::Flag("relief", "Relief"),
+    Opt::Pick("opacity", "Opacité", &[("255", "100 %"), ("192", "75 %"), ("128", "50 %"), ("64", "25 %")]),
+    Opt::Flag("frame", "Cadre"),
+    Opt::Flag("cardinal_letters", "Lettres N S E O"),
+    Opt::Flag("chunk_grid", "Grille des chunks"),
+    Opt::Flag("coordinates", "Coordonnées"),
+    Opt::Flag("cross_dimension_coordinates", "Coord. Nether/Overworld"),
+    Opt::Flag("biome", "Biome"),
+    Opt::Flag("game_time", "Heure du jeu"),
+    Opt::Flag("light_level", "Niveau de lumière"),
+    Opt::Flag("facing", "Direction"),
+    Opt::Flag("info_background", "Fond des lignes"),
+    Opt::Flag("radar_players", "Radar : joueurs"),
+    Opt::Flag("radar_hostile", "Radar : monstres"),
+    Opt::Flag("radar_passive", "Radar : animaux"),
+    Opt::Flag("radar_items", "Radar : objets"),
+    Opt::Pick("radar_range", "Portée du radar", &[("16", "16"), ("32", "32"), ("48", "48"), ("64", "64"), ("96", "96"), ("128", "128")]),
+    Opt::Flag("radar_names", "Noms des joueurs"),
+    Opt::Flag("waypoint_names", "Noms des waypoints"),
+    Opt::Flag("waypoint_beams", "Faisceaux"),
+    Opt::Pick("beam_distance", "Distance faisceaux", &[("128", "128"), ("256", "256"), ("512", "512"), ("1024", "1024"), ("2048", "2048")]),
+    Opt::Flag("world_grid", "Carte : grille"),
+    Opt::Flag("world_chunk_grid", "Carte : chunks"),
+    Opt::Pick("death_points", "Points de mort", &[("0", "0"), ("1", "1"), ("3", "3"), ("5", "5"), ("10", "10")]),
+];
+
+/// A setting's value as the settings file writes it.
+fn raw_value(s: &Settings, key: &str) -> String {
+    let flag = |b: bool| if b { "true" } else { "false" }.to_owned();
+    match key {
+        "enabled" => flag(s.enabled),
+        "rotate" => flag(s.rotate),
+        "round" => flag(s.round),
+        "relief" => flag(s.relief),
+        "frame" => flag(s.frame),
+        "cardinal_letters" => flag(s.cardinal_letters),
+        "chunk_grid" => flag(s.chunk_grid),
+        "coordinates" => flag(s.coordinates),
+        "cross_dimension_coordinates" => flag(s.cross_dimension_coordinates),
+        "biome" => flag(s.biome),
+        "game_time" => flag(s.game_time),
+        "light_level" => flag(s.light_level),
+        "facing" => flag(s.facing),
+        "info_background" => flag(s.info_background),
+        "radar_players" => flag(s.radar_players),
+        "radar_hostile" => flag(s.radar_hostile),
+        "radar_passive" => flag(s.radar_passive),
+        "radar_items" => flag(s.radar_items),
+        "radar_names" => flag(s.radar_names),
+        "waypoint_names" => flag(s.waypoint_names),
+        "waypoint_beams" => flag(s.waypoint_beams),
+        "world_grid" => flag(s.world_grid),
+        "world_chunk_grid" => flag(s.world_chunk_grid),
+        "corner" => match s.corner {
+            Corner::TopLeft => "\"top_left\"",
+            Corner::TopRight => "\"top_right\"",
+            Corner::BottomLeft => "\"bottom_left\"",
+            Corner::BottomRight => "\"bottom_right\"",
+        }
+        .to_owned(),
+        "size" => format!("{}", s.size as u32),
+        "zoom" => format!("{}", s.zoom),
+        "opacity" => format!("{}", s.opacity),
+        "radar_range" => format!("{}", s.radar_range as u32),
+        "beam_distance" => format!("{}", s.beam_distance as u32),
+        "death_points" => format!("{}", s.death_points),
+        _ => String::new(),
+    }
+}
+
+/// The settings file with `s`'s values, keeping the default file's comments.
+fn settings_text(s: &Settings) -> String {
+    let mut out = String::with_capacity(DEFAULT_CONFIG.len() + 64);
+    for line in DEFAULT_CONFIG.lines() {
+        let key = line.split_once('=').map(|(k, _)| k.trim()).filter(|k| !k.starts_with('#') && !k.is_empty());
+        match key.map(|k| (k, raw_value(s, k))) {
+            Some((k, v)) if !v.is_empty() => {
+                out.push_str(k);
+                out.push_str(" = ");
+                out.push_str(&v);
+            }
+            _ => out.push_str(line),
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// The label of option `i` with its current value: `Relief : oui`.
+fn option_label(s: &Settings, i: usize) -> String {
+    match &OPTIONS[i] {
+        Opt::Flag(key, label) => format!("{label} : {}", if raw_value(s, key) == "true" { "oui" } else { "non" }),
+        Opt::Pick(key, label, values) => {
+            let raw = raw_value(s, key);
+            let raw = raw.trim_matches('"');
+            let shown = values.iter().find(|(v, _)| *v == raw).map_or(raw, |(_, l)| l);
+            format!("{label} : {shown}")
+        }
+    }
+}
+
+/// The settings with option `i` changed to its next value, through the file's own parser.
+fn option_next(s: &Settings, i: usize) -> Settings {
+    let (key, next) = match &OPTIONS[i] {
+        Opt::Flag(key, _) => (*key, if raw_value(s, key) == "true" { "false" } else { "true" }.to_owned()),
+        Opt::Pick(key, _, values) => {
+            let raw = raw_value(s, key);
+            let raw = raw.trim_matches('"').to_owned();
+            let at = values.iter().position(|(v, _)| *v == raw).map_or(0, |i| (i + 1) % values.len());
+            (*key, values[at].0.to_owned())
+        }
+    };
+    parse_settings(&format!("{}\n{key} = \"{next}\"\n", settings_text(s)))
+}
+
+/// The menu's buttons: where each is, its label, what it does and whether it is active.
+/// Drawing and clicking both use it, so they always agree.
+fn menu_layout(st: &MapState, menu: &Menu, w: f32, h: f32) -> Vec<([f32; 4], String, Action, bool)> {
+    let mut out = Vec::new();
+    let (left, panel, top, row, rows_fit) = menu_geometry(w, h);
+    out.push(([left, 6.0, 100.0, 20.0], "Waypoints".to_owned(), Action::Tab(Tab::Waypoints), menu.tab != Tab::Waypoints));
+    out.push(([left + 104.0, 6.0, 100.0, 20.0], "Options".to_owned(), Action::Tab(Tab::Options), menu.tab != Tab::Options));
+    out.push(([left + panel - 60.0, 6.0, 60.0, 20.0], "Fermer".to_owned(), Action::Close, true));
+    match menu.tab {
+        Tab::Waypoints => {
+            let count = st.store.all().len();
+            for (n, wp) in st.store.all().iter().enumerate().skip(menu.scroll).take(rows_fit.saturating_sub(1)) {
+                let y = top + (n - menu.scroll) as f32 * row;
+                let shown = if wp.visible { "Masquer" } else { "Afficher" };
+                out.push(([left + panel - 128.0, y, 62.0, 20.0], shown.to_owned(), Action::Visible(wp.id), true));
+                out.push(([left + panel - 62.0, y, 62.0, 20.0], "Supprimer".to_owned(), Action::Delete(wp.id), true));
+            }
+            let y = top + count.saturating_sub(menu.scroll).min(rows_fit.saturating_sub(1)) as f32 * row;
+            let deaths = st.store.all().iter().any(|w| w.kind == WaypointKind::Death);
+            out.push(([left, y + 4.0, 200.0, 20.0], "Supprimer les points de mort".to_owned(), Action::DeleteDeaths, deaths));
+        }
+        Tab::Options => {
+            let col = (panel - 4.0) / 2.0;
+            for i in (menu.scroll * 2)..OPTIONS.len() {
+                let r = i / 2 - menu.scroll;
+                if r >= rows_fit {
+                    break;
+                }
+                let x = left + if i % 2 == 0 { 0.0 } else { col + 4.0 };
+                out.push(([x, top + r as f32 * row, col, 20.0], option_label(&st.settings, i), Action::Option(i), true));
+            }
+        }
+    }
+    out
+}
+
+/// The menu's panel: its left edge, width, first row's top, row height and rows that fit.
+fn menu_geometry(w: f32, h: f32) -> (f32, f32, f32, f32, usize) {
+    let panel = (w - 20.0).min(340.0);
+    let (top, row) = (34.0, 22.0);
+    let rows_fit = (((h - top - 4.0) / row).floor() as usize).max(1);
+    ((w - panel) / 2.0, panel, top, row, rows_fit)
+}
+
+fn inside_rect(r: [f32; 4], p: (f32, f32)) -> bool {
+    p.0 >= r[0] && p.0 < r[0] + r[2] && p.1 >= r[1] && p.1 < r[1] + r[3]
+}
+
+/// What a click on menu button `action` does.
+fn menu_action(host: &dyn ClientHost, st: &mut MapState, action: Action) {
+    match action {
+        Action::Tab(tab) => {
+            if let Some(menu) = st.menu.as_mut() {
+                menu.tab = tab;
+                menu.scroll = 0;
+            }
+        }
+        Action::Close => st.close_screen = true,
+        Action::Option(i) => {
+            let next = option_next(&st.settings, i);
+            st.settings = next;
+            st.zoom = next.zoom;
+            st.shown = next.enabled;
+            st.image = Image::Nothing;
+            let saved = ConfigPath::new(SETTINGS_FILE)
+                .map_err(|e| format!("{e:?}"))
+                .and_then(|path| host.config_files().write(&path, settings_text(&next).as_bytes()).map_err(|e| format!("{e:?}")));
+            if let Err(e) = saved {
+                st.notice(format!("Settings not saved: {e}"));
+            }
+        }
+        Action::Visible(id) => {
+            if let Some(wp) = st.store.get_mut(id) {
+                wp.visible = !wp.visible;
+                st.dirty = true;
+            }
+        }
+        Action::Delete(id) => {
+            if st.store.remove(id).is_some() {
+                st.dirty = true;
+            }
+        }
+        Action::DeleteDeaths => {
+            let deaths: Vec<u64> = st.store.all().iter().filter(|w| w.kind == WaypointKind::Death).map(|w| w.id).collect();
+            for id in deaths {
+                st.store.remove(id);
+                st.dirty = true;
+            }
+        }
+    }
+}
+
 /// The world map screen while it is open.
 struct WorldMap {
     centre: (f64, f64),
@@ -417,6 +673,9 @@ struct MapState {
     /// The radar's dots and the lines under the minimap, read every few ticks.
     radar: Vec<Dot>,
     info: Vec<String>,
+    menu: Option<Menu>,
+    /// A click asked to close the screen (done on the next tick, which may close it).
+    close_screen: bool,
     /// The waypoint beams of this frame, reusing their buffer.
     beams: Vec<WorldLine>,
 }
@@ -494,7 +753,8 @@ impl Default for Mod {
                 tiles_folder: None,
                 regions_tried: HashMap::new(),
                 scanned: HashMap::new(),
-                tick: 0,
+                // Starts high so "read N ticks ago" never needs a tick before zero.
+                tick: TICK_START,
                 tiles_changed: false,
                 last_save: Instant::now(),
                 pos: BlockPos::default(),
@@ -509,6 +769,8 @@ impl Default for Mod {
                 world_map: None,
                 radar: Vec::new(),
                 info: Vec::new(),
+                menu: None,
+                close_screen: false,
                 beams: Vec::new(),
             }),
         }
@@ -718,11 +980,21 @@ impl Hooks for Mod {
         if clicks[0] > 0 {
             if host.mod_screen_open(MOD_ID) {
                 if let Ok(mut st) = self.state.lock() {
+                    st.menu = None;
                     let centre = (st.exact[0], st.exact[2]);
                     st.world_map =
                         Some(WorldMap { centre, blocks_per_pixel: 1.0, size: (0, 0), mouse: (0.0, 0.0) });
                 }
             }
+        }
+        if clicks[5] > 0 && host.mod_screen() != Some(MOD_ID) && host.mod_screen_open(MOD_ID) {
+            if let Ok(mut st) = self.state.lock() {
+                st.world_map = None;
+                st.menu = Some(Menu { tab: Tab::Waypoints, scroll: 0, size: (0.0, 0.0) });
+            }
+        }
+        if self.state.lock().is_ok_and(|mut st| std::mem::take(&mut st.close_screen)) {
+            host.mod_screen_close(MOD_ID);
         }
         let open = host.mod_screen() == Some(MOD_ID);
         let upload = {
@@ -731,6 +1003,9 @@ impl Hooks for Mod {
             st.tick += 1;
             if !open && st.world_map.take().is_some() {
                 st.image = Image::Nothing;
+            }
+            if !open {
+                st.menu = None;
             }
 
             // The world's waypoints, loaded when the world changes.
@@ -1111,6 +1386,42 @@ impl Hooks for Mod {
         let draw = &mut *event.draw;
         let [w, h] = draw.size();
         let mouse = (event.screen.mouse[0], event.screen.mouse[1]);
+        if let Some(menu) = st.menu.as_mut() {
+            menu.size = (w, h);
+        }
+        if let Some(menu) = st.menu.as_ref() {
+            draw.fill([0.0, 0.0, w, h], 0xD010_1014);
+            let (left, panel, top, row, rows_fit) = menu_geometry(w, h);
+            if menu.tab == Tab::Waypoints {
+                let all = st.store.all();
+                if all.is_empty() {
+                    draw.text("Aucun waypoint : K en ajoute un là où tu es.", [left, top + 6.0], 0xFFAA_AAAA, true);
+                }
+                for (n, wp) in all.iter().enumerate().skip(menu.scroll).take(rows_fit.saturating_sub(1)) {
+                    let y = top + (n - menu.scroll) as f32 * row;
+                    let colour = 0xFF00_0000 | (wp.color & 0x00FF_FFFF);
+                    draw.fill([left, y + 5.0, 9.0, 9.0], 0xFF00_0000);
+                    draw.fill([left + 1.0, y + 6.0, 7.0, 7.0], colour);
+                    let faded = if wp.visible { 0xFFFF_FFFF } else { 0xFF80_8080 };
+                    draw.text(&wp.name, [left + 13.0, y + 2.0], faded, true);
+                    let mut detail = Buf::new();
+                    if wp.dimension == st.dimension {
+                        let d = wp.pos.distance(st.pos);
+                        let _ = write!(detail, "{}, {}, {}  ({} m)", wp.pos.x, wp.pos.y, wp.pos.z, d.round() as i64);
+                    } else {
+                        let dim = wp.dimension.rsplit(':').next().unwrap_or("");
+                        let _ = write!(detail, "{}, {}, {}  ({dim})", wp.pos.x, wp.pos.y, wp.pos.z);
+                    }
+                    draw.text(detail.as_str(), [left + 13.0, y + 11.0], 0xFF90_9090, false);
+                }
+            }
+            let _ = panel;
+            for (rect, label, _, active) in menu_layout(&st, menu, w, h) {
+                let hover = active && inside_rect(rect, mouse);
+                let _ = draw.widget_button(rect, &mod_api::Text::literal(label), active, hover);
+            }
+            return;
+        }
         let Some(map) = st.world_map.as_mut() else { return };
         map.size = (w.max(1.0) as usize, h.max(1.0) as usize);
         map.mouse = mouse;
@@ -1196,10 +1507,10 @@ impl Hooks for Mod {
             }
         }
         draw.fill([0.0, 0.0, w, 12.0], 0xA000_0000);
-        draw.text("World map", [4.0, 2.0], 0xFFFF_FFFF, true);
+        draw.text("Carte du monde", [4.0, 2.0], 0xFFFF_FFFF, true);
         let lw = draw.text_width(line.as_str());
         draw.text(line.as_str(), [w - lw - 4.0, 2.0], 0xFFFF_FF55, true);
-        let help = "Drag: move   Scroll: zoom   Right click: waypoint   Space: centre   Esc: close";
+        let help = "Glisser : bouger   Molette : zoom   Clic droit : ajouter/supprimer un point   Espace : centrer";
         let hw = draw.text_width(help);
         draw.fill([0.0, h - 12.0, w, 12.0], 0xA000_0000);
         draw.text(help, [(w - hw) / 2.0, h - 10.0], 0xFFAA_AAAA, true);
@@ -1253,7 +1564,16 @@ impl Hooks for Mod {
             return Flow::Continue;
         }
         if let Ok(mut st) = self.state.lock() {
-            if let Some(map) = st.world_map.as_mut() {
+            if let Some(menu) = st.menu.as_mut() {
+                menu.scroll = if event.scroll[1] > 0.0 { menu.scroll.saturating_sub(1) } else { menu.scroll + 1 };
+                let rows = match menu.tab {
+                    Tab::Waypoints => st.store.all().len(),
+                    Tab::Options => OPTIONS.len().div_ceil(2),
+                };
+                if let Some(menu) = st.menu.as_mut() {
+                    menu.scroll = menu.scroll.min(rows.saturating_sub(1));
+                }
+            } else if let Some(map) = st.world_map.as_mut() {
                 // Zoom around the mouse: the block under it stays under it.
                 let (w, h) = (map.size.0 as f64, map.size.1 as f64);
                 let before = View { x: map.centre.0, z: map.centre.1, blocks_per_pixel: map.blocks_per_pixel, rotate: false, yaw: 0.0, round: false, outline: false, relief: true };
@@ -1277,14 +1597,50 @@ impl Hooks for Mod {
         if host.mod_screen() != Some(MOD_ID) {
             return Flow::Continue;
         }
-        // Right click: a waypoint at the block under the mouse.
+        let mouse = (event.screen.mouse[0], event.screen.mouse[1]);
+        if let Ok(mut st) = self.state.lock() {
+            if st.menu.is_some() {
+                let size = st.menu.as_ref().map_or((0.0, 0.0), |m| m.size);
+                let action = st.menu.as_ref().and_then(|menu| {
+                    menu_layout(&st, menu, size.0, size.1)
+                        .into_iter()
+                        .find(|(r, _, _, active)| *active && inside_rect(*r, mouse))
+                        .map(|(_, _, a, _)| a)
+                });
+                if event.button == 0 {
+                    if let Some(action) = action {
+                        menu_action(host, &mut st, action);
+                    }
+                }
+                event.cancelled = true;
+                return Flow::Cancel;
+            }
+        }
+        // Right click: removes the waypoint under the mouse, or puts one there.
         if event.button == 1 {
             if let Ok(mut st) = self.state.lock() {
                 let target = st.world_map.as_ref().map(|map| {
                     let view = View { x: map.centre.0, z: map.centre.1, blocks_per_pixel: map.blocks_per_pixel, rotate: false, yaw: 0.0, round: false, outline: false, relief: true };
                     view.to_world(f64::from(event.screen.mouse[0]), f64::from(event.screen.mouse[1]), map.size.0 as f64, map.size.1 as f64)
                 });
-                if let Some((wx, wz)) = target {
+                // A waypoint within 6 pixels of the mouse is removed.
+                let near = st.world_map.as_ref().and_then(|map| {
+                    let view = View { x: map.centre.0, z: map.centre.1, blocks_per_pixel: map.blocks_per_pixel, rotate: false, yaw: 0.0, round: false, outline: false, relief: true };
+                    let (w, h) = (map.size.0 as f64, map.size.1 as f64);
+                    st.store
+                        .visible_in(&st.dimension)
+                        .map(|wp| {
+                            let (px, py) = view.to_pixel(f64::from(wp.pos.x) + 0.5, f64::from(wp.pos.z) + 0.5, w, h);
+                            (wp.id, (px - f64::from(mouse.0)).hypot(py - f64::from(mouse.1)))
+                        })
+                        .filter(|(_, d)| *d <= 6.0)
+                        .min_by(|a, b| a.1.total_cmp(&b.1))
+                        .map(|(id, _)| id)
+                });
+                if let Some(removed) = near.and_then(|id| st.store.remove(id)) {
+                    st.dirty = true;
+                    st.notice(format!("- {}", removed.name));
+                } else if let Some((wx, wz)) = target {
                     let (x, z) = (wx.floor() as i32, wz.floor() as i32);
                     let y = st.tiles.column(x, z).map_or(st.pos.y, |c| i32::from(c.1));
                     let n = st.store.all().iter().filter(|w| w.kind == WaypointKind::Normal).count() + 1;

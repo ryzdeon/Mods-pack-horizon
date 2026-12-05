@@ -4,5 +4,6 @@
   "key.minimap_plus.zoom": "Zoom de la minimap",
   "key.minimap_plus.add_waypoint": "Ajouter un waypoint ici",
   "key.minimap_plus.remove_waypoint": "Supprimer le waypoint le plus proche",
-  "key.minimap_plus.toggle": "Afficher ou cacher la minimap"
+  "key.minimap_plus.toggle": "Afficher ou cacher la minimap",
+  "key.minimap_plus.menu": "Ouvrir le menu (waypoints, réglages)"
 }
