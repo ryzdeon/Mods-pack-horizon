@@ -51,6 +51,8 @@ const SCAN_RADIUS: i32 = 6;
 const SCAN_PER_TICK: usize = 1;
 /// A chunk is read again after this many ticks (blocks change).
 const RESCAN_TICKS: u64 = 1200;
+/// A chunk the client does not hold yet is tried again after this many ticks.
+const RETRY_TICKS: u64 = 40;
 /// Explored tiles are written at most this often, in seconds.
 const SAVE_EVERY: u64 = 30;
 /// World map zoom limits, blocks per pixel.
@@ -548,7 +550,7 @@ impl Hooks for Mod {
                     .and_then(|f| host_ro.config_files().read(f).ok())
                     .and_then(|b| String::from_utf8(b).ok())
                     .and_then(|t| WaypointStore::from_toml(&t).ok())
-                    .unwrap_or_default();
+                    .unwrap_or_else(WaypointStore::new);
                 st.world = world;
                 st.dirty = false;
             }
@@ -578,10 +580,16 @@ impl Hooks for Mod {
             load_regions_around(host_ro, &mut st, pcx, pcz, 16);
             for (cx, cz) in chunks_to_scan(&st, pcx, pcz) {
                 let tick = st.tick;
-                st.scanned.insert((cx, cz), tick);
-                if let Some(tile) = scan_chunk(host_ro, cx, cz) {
-                    if st.tiles.put(cx, cz, tile) {
-                        st.tiles_changed = true;
+                match scan_chunk(host_ro, cx, cz) {
+                    Some(tile) => {
+                        st.scanned.insert((cx, cz), tick);
+                        if st.tiles.put(cx, cz, tile) {
+                            st.tiles_changed = true;
+                        }
+                    }
+                    // Not received yet (after a teleport, at the edge of the view): try again soon.
+                    None => {
+                        st.scanned.insert((cx, cz), tick.saturating_sub(RESCAN_TICKS - RETRY_TICKS));
                     }
                 }
             }
