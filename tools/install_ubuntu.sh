@@ -41,7 +41,13 @@ chmod +x "$DL/horizon-launcher"
 L="$DL/horizon-launcher"
 say "Launcher : $L"
 
-say "Installation de Horizon $VERSION (téléchargement, quelques minutes)"
+say "Téléchargement de Horizon $VERSION (quelques minutes)"
+if "$L" versions 2>/dev/null | grep -q "$VERSION"; then
+    echo "déjà installée"
+else
+    "$L" install "$VERSION"
+fi
+say "Préparation de Horizon $VERSION"
 "$L" prepare --version "$VERSION"
 say "Installation de Rust pour compiler les mods"
 "$L" rust install
@@ -49,7 +55,8 @@ say "Installation de Rust pour compiler les mods"
 # 4. Settings, worlds, waypoints, explored map (existing settings are kept aside).
 GAME="$HOME/.local/share/horizon"
 mkdir -p "$GAME"
-if [ -f "$GAME/options.txt" ]; then
+# Only the first run keeps the PC's own settings aside (a second run would save ours).
+if [ -f "$GAME/options.txt" ] && [ ! -f "$GAME/options.txt.avant-transfert" ]; then
     cp "$GAME/options.txt" "$GAME/options.txt.avant-transfert"
 fi
 cp -a "$T/jeu/." "$GAME/"
